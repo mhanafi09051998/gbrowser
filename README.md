@@ -33,21 +33,24 @@
 ## Preview
 
 <p align="center">
-  <img src="assets/ui-preview.svg" alt="GBrowser v0.3.0 UI Preview" width="100%" />
+  <img src="assets/ui-preview.svg" alt="GBrowser v0.3.1 UI Preview" width="100%" />
 </p>
 
 ## Download for Windows 10 / 11
 
-Grab the ready-to-run Windows x64 and Android builds from [**GitHub Releases**](https://github.com/mhanafi09051998/gbrowser/releases/latest):
+Grab the ready-to-run Windows x64 binaries from [**GitHub Releases**](https://github.com/mhanafi09051998/gbrowser/releases/latest):
 
-- **Standalone Installer (`GBrowser-Setup-0.3.0-x64.exe`, ~1.7 MB):** Guided Windows 10/11 setup wizard (per-user install, no admin password required), Start Menu & Desktop shortcuts, automatic WebView2 check, and clean Windows uninstaller.
-- **Android APK (`GBrowser-0.3.0-android.apk`):** Kotlin + Android WebView build with the same Shields, menu and Google default search (enable "install unknown apps" to sideload).
+- **Standalone Installer (`GBrowser-Setup-0.3.1-x64.exe`, ~1.7 MB):** Guided Windows 10/11 setup wizard (per-user install, no admin password required), Start Menu & Desktop shortcuts, automatic WebView2 check, and clean Windows uninstaller.
 - **Portable Executable (`gbrowser-portable-x64.exe`, ~4.4 MB):** Single standalone `.exe` — run directly without installation.
+
+## Android (PWA)
+
+On Android, GBrowser is an installable **Progressive Web App** (no APK): open the PWA URL in Chrome and choose *Install app* / *Add to Home screen*. It is a fast offline-capable start page with Google search and quick links (real brand logos, bundled — no third-party requests). A PWA cannot replace the browser engine, so Shields/ad-blocking are desktop features. Source: [`pwa/`](pwa/) (static files, deploy anywhere over HTTPS).
 
 ## Features
 
 - **UI-Friendly Modern Interface:** Clean tab bar with site badges & loading spinners, crisp SVG toolbar icons, Back/Forward availability states, animated loading progress bar, and one-click **Light / Dark theme** switching synced with WebView2.
-- **Welcoming New Tab & Speed Dial:** Live clock, greeting, centered search/URL bar, and 8 one-click Speed Dial shortcuts.
+- **Welcoming New Tab & Speed Dial:** official brand logos (YouTube, GitHub, Gmail, ...) bundled offline; Live clock, greeting, centered search/URL bar, and 8 one-click Speed Dial shortcuts.
 - **Multi-Tab Browsing:** Open, switch, middle-click close, double-click tab strip for new tab, and automatic new-tab handling for `target="_blank"` links.
 - **Built-in Privacy Shields (Zero Extensions Needed):**
   - Network-level ad & tracker blocking on Windows (`ICoreWebView2::WebResourceRequested`) with a live blocked-request counter.
@@ -69,7 +72,7 @@ Grab the ready-to-run Windows x64 and Android builds from [**GitHub Releases**](
   <img src="assets/benchmark.svg" alt="GBrowser Benchmark Comparison" width="100%" />
 </p>
 
-| Metric / Capability | GBrowser v0.3.0 | Brave | Firefox | Edge | Chrome |
+| Metric / Capability | GBrowser v0.3.1 | Brave | Firefox | Edge | Chrome |
 | --- | --- | --- | --- | --- | --- |
 | Installer size (Win x64)* | **1.7 MB** | ~120 MB | ~65 MB | ~155 MB | ~115 MB |
 | Installed app size on disk* | **4.4 MB** | ~400 MB | ~250 MB | ~450 MB | ~380 MB |
@@ -82,7 +85,7 @@ Grab the ready-to-run Windows x64 and Android builds from [**GitHub Releases**](
 
 \* Other browsers' sizes are approximate public figures and vary by version.
 
-> **About memory (honest note):** GBrowser's own Rust process is small, but web pages are rendered by the Windows **WebView2 (Chromium)** runtime, so total RAM is in the same ballpark as other Chromium browsers: roughly **0.5 GB** with one idle New Tab page (measured on Windows 11, v0.3.0: browser + GPU + 3 renderers + network/storage services) and more with heavy sites such as YouTube/Gmail. GBrowser cannot make Chromium render pages with less memory; instead it reduces it with **Memory saver** (tab sleep/discard), efficiency-mode friendly tabs, and by blocking ad/tracker scripts that would otherwise be loaded.
+> **About memory (honest note):** GBrowser's own Rust process is small, but web pages are rendered by the Windows **WebView2 (Chromium)** runtime, so total RAM is in the same ballpark as other Chromium browsers: roughly **0.5 GB** with one idle New Tab page (measured on Windows 11, v0.3.1: browser + GPU + 3 renderers + network/storage services) and more with heavy sites such as YouTube/Gmail. GBrowser cannot make Chromium render pages with less memory; instead it reduces it with **Memory saver** (tab sleep/discard), efficiency-mode friendly tabs, and by blocking ad/tracker scripts that would otherwise be loaded.
 
 ## Keyboard Shortcuts
 
@@ -124,7 +127,7 @@ src/
   ui/               Chrome, sidebar, new tab and menu (assets in assets/web/)
   memory.rs, webview_mem.rs   Memory saver (tab sleep / discard)
   webview_*.rs, menu_*.rs     WebView2 hooks, shields, menu actions
-android/            Kotlin WebView app (built by .github/workflows/android.yml)
+pwa/                Installable PWA start page for Android/iOS/desktop (manifest, service worker, icons)
 ```
 
 ## Build from Source
@@ -158,7 +161,7 @@ cargo build --release
 powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
 ```
 
-Outputs `dist\GBrowser-Setup-0.3.0-x64.exe` and `dist\gbrowser-portable-x64.exe`.
+Outputs `dist\GBrowser-Setup-0.3.1-x64.exe` and `dist\gbrowser-portable-x64.exe`.
 
 ## License
 
