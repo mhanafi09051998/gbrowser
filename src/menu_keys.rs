@@ -1,3 +1,4 @@
+use crate::ui::UiCommand;
 use crate::ShortcutAction;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
 
@@ -13,16 +14,19 @@ pub fn menu_shortcut(vkey: u32) -> Option<ShortcutAction> {
     if alt {
         return None;
     }
+    if ctrl && shift && vkey == 0x45 {
+        return Some(ShortcutAction::TogglePanel("extensions"));
+    }
     let cmd = match (ctrl, shift, vkey) {
-        (false, false, 0x7A) => "fullscreen",
-        (true, false, 0x4E) => "new_window",
-        (true, true, 0x4E) => "new_private_window",
-        (true, false, 0x50) => "print",
-        (true, false, 0x46) => "find_open",
-        (true, true, 0x2E) => "confirm_delete_browsing_data",
-        (true, _, 0xBB | 0x6B) => "zoom_in",
-        (true, _, 0xBD | 0x6D) => "zoom_out",
-        (true, _, 0x30 | 0x60) => "zoom_reset",
+        (false, false, 0x7A) => UiCommand::Fullscreen,
+        (true, false, 0x4E) => UiCommand::NewWindow,
+        (true, true, 0x4E) => UiCommand::NewPrivateWindow,
+        (true, false, 0x50) => UiCommand::Print,
+        (true, false, 0x46) => UiCommand::FindOpen,
+        (true, true, 0x2E) => UiCommand::ConfirmDeleteBrowsingData,
+        (true, _, 0xBB | 0x6B) => UiCommand::ZoomIn,
+        (true, _, 0xBD | 0x6D) => UiCommand::ZoomOut,
+        (true, _, 0x30 | 0x60) => UiCommand::ZoomReset,
         _ => return None,
     };
     Some(ShortcutAction::Menu(cmd))

@@ -12,7 +12,7 @@ impl BrowserApp {
         }
     }
 
-    /// When the event loop should wake up to flush pending counters, if any.
+    /// When the UI should wake up to flush pending counters, if any.
     pub(crate) fn blocked_wakeup(&self) -> Option<Instant> {
         self.blocked_deadline
     }
@@ -23,14 +23,10 @@ impl BrowserApp {
             _ => return,
         }
         self.blocked_deadline = None;
-        let payload = serde_json::json!({
-            "blocked_count": self.privacy.blocked_count(),
-            "shield_counts": self.privacy.counts(),
-        });
-        let script = format!("window.__gbrowserCounters&&window.__gbrowserCounters({payload});");
-        let _ = self.ui_webview.evaluate_script(&script);
-        if self.open_panel.is_some() {
-            let _ = self.sidebar_webview.evaluate_script(&script);
-        }
+        let mut snap = self.snapshot.borrow_mut();
+        snap.blocked_count = self.privacy.blocked_count();
+        snap.shield_counts = self.privacy.counts();
+        drop(snap);
+        self.proxy.request_repaint();
     }
 }

@@ -1,0 +1,190 @@
+//! Chrome-style tab strip.
+use super::icons::{self, Icon};
+use super::theme::Palette;
+use super::widgets::{gradient_h, site_initial};
+use super::{TabSummary, UiCommand, UiSnapshot, UiState};
+use eframe::egui::{
+    self, Align2, Color32, CornerRadius, FontId, Id, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2,
+};
+
+const TAB_MIN: f32 = 112.0;
+const TAB_MAX: f32 = 200.0;
+const LEFT: f32 = 40.0;
+const RIGHT_PAD: f32 = 10.0;
+const PLUS_AREA: f32 = 34.0;
+const GAP: f32 = 2.0;
+
+/// Width of one tab so that `n` tabs fit in `avail` px (clamped like the old flex layout).
+pub fn tab_width(avail: f32, n: usize) -> f32 {
+    if n == 0 {
+        return TAB_MAX;
+    }
+    ((avail - GAP * (n as f32 - 1.0)) / n as f32).clamp(TAB_MIN, TAB_MAX)
+}
+
+pub fn show(
+    ui: &mut Ui,
+    snap: &UiSnapshot,
+    st: &mut UiState,
+    p: &Palette,
+    rect: egui::Rect,
+    cmds: &mut Vec<UiCommand>,
+) {
+    ui.painter().rect_filled(rect, 0, p.strip_bg);
+    let bg = ui.interact(rect, Id::unique("strip-bg"), Sense::click());
+    if bg.double_clicked() {
+        cmds.push(UiCommand::NewTab);
+    }
+    let logo = Rect::from_min_size(rect.min + Vec2::new(10.0, 9.0), Vec2::splat(24.0));
+    icons::paint(ui, Icon::Logo, logo.shrink(2.0), Color32::WHITE);
+    ui.interact(logo, Id::unique("strip-logo"), Sense::hover()).on_hover_text("GBrowser");
+
+    let n = snap.tabs.len();
+    let avail = (rect.width() - LEFT - RIGHT_PAD - PLUS_AREA).max(TAB_MIN);
+    let w = tab_width(avail, n);
+    let total = w * n as f32 + GAP * (n as f32 - 1.0).max(0.0);
+    let visible_w = total.min(avail);
+    let max_scroll = (total - avail).max(0.0);
+    if bg.hovered() || ui.rect_contains_pointer(rect) {
+        let d = ui.input(|i| i.smooth_scroll_delta);
+        st.strip_scroll -= d.y + d.x;
+    }
+    if st.last_active_tab != snap.active_tab_id {
+        st.last_active_tab = snap.active_tab_id;
+        if let Some(i) = snap.tabs.iter().position(|t| t.id == snap.active_tab_id) {
+            let left = i as f32 * (w + GAP);
+            if left < st.strip_scroll {
+                st.strip_scroll = left;
+            } else if left + w > st.strip_scroll + avail {
+                st.strip_scroll = left + w - avail;
+            }
+        }
+    }
+    st.strip_scroll = st.strip_scroll.clamp(0.0, max_scroll);
+
+    let clip = Rect::from_min_size(
+        Pos2::new(rect.min.x + LEFT, rect.min.y),
+        Vec2::new(visible_w, rect.height()),
+    );
+    let tabs_ui_painter = ui.painter().with_clip_rect(clip);
+    for (i, t) in snap.tabs.iter().enumerate() {
+        let x = clip.min.x + i as f32 * (w + GAP) - st.strip_scroll;
+        let tr = Rect::from_min_size(Pos2::new(x, rect.min.y + 4.0), Vec2::new(w, 34.0));
+        if tr.max.x < clip.min.x || tr.min.x > clip.max.x {
+            continue;
+        }
+        tab(ui, &tabs_ui_painter, clip, snap, t, tr, p, cmds);
+    }
+
+    let plus = Rect::from_min_size(
+        Pos2::new(clip.max.x + GAP + 4.0, rect.min.y + 7.0),
+        Vec2::splat(28.0),
+    );
+    let r = ui.interact(plus, Id::unique("strip-plus"), Sense::click()).on_hover_text("New tab (Ctrl+T)");
+    if r.hovered() {
+        ui.painter().circle_filled(plus.center(), 14.0, p.tab_hover);
+    }
+    let tint = if r.hovered() { p.text } else { p.muted };
+    icons::paint(ui, Icon::Plus, Rect::from_center_size(plus.center(), Vec2::splat(15.0)), tint);
+    if r.clicked() {
+        cmds.push(UiCommand::NewTab);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tab(
+    ui: &mut Ui,
+    painter: &egui::Painter,
+    clip: Rect,
+    snap: &UiSnapshot,
+    t: &TabSummary,
+    tr: Rect,
+    p: &Palette,
+    cmds: &mut Vec<UiCommand>,
+) {
+    let active = t.id == snap.active_tab_id;
+    let vis = tr.intersect(clip);
+    let resp = ui.interact(vis, Id::unique(("tab", t.id)), Sense::click());
+    let title = if t.title.is_empty() { "New Tab" } else { t.title.as_str() };
+    let resp = resp.on_hover_text(if t.url.is_empty() { title } else { t.url.as_str() });
+    let top = CornerRadius { nw: 10, ne: 10, sw: 0, se: 0 };
+    if active {
+        painter.rect_filled(tr, top, p.toolbar_bg);
+        let bar = Rect::from_min_size(tr.min + Vec2::new(12.0, 0.0), Vec2::new(tr.width() - 24.0, 2.0));
+        gradient_h(painter, bar, p.accent, p.cyan);
+    } else if resp.hovered() {
+        painter.rect_filled(tr, top, p.tab_hover);
+    } else {
+        let sx = tr.max.x - 1.0;
+        painter.vline(sx, (tr.min.y + 9.0)..=(tr.max.y - 9.0), Stroke::new(1.0, p.divider));
+    }
+    let fg = if active || resp.hovered() { p.text } else { p.muted };
+
+    let lead = Pos2::new(tr.min.x + 12.0 + 8.0, tr.center().y);
+    if t.loading {
+        spinner(ui, painter, lead, p);
+    } else {
+        painter.circle_filled(lead, 8.0, p.accent_soft);
+        painter.text(
+            lead,
+            Align2::CENTER_CENTER,
+            site_initial(&t.url, &t.title),
+            FontId::proportional(9.5),
+            p.accent,
+        );
+    }
+    let close = Rect::from_center_size(Pos2::new(tr.max.x - 10.0 - 9.0, tr.center().y), Vec2::splat(18.0));
+    let text_rect = Rect::from_min_max(
+        Pos2::new(lead.x + 8.0 + 8.0, tr.min.y),
+        Pos2::new(close.min.x - 8.0, tr.max.y),
+    );
+    painter
+        .with_clip_rect(text_rect.intersect(clip))
+        .text(
+            Pos2::new(text_rect.min.x, tr.center().y),
+            Align2::LEFT_CENTER,
+            title,
+            FontId::proportional(12.5),
+            fg,
+        );
+    let cr = ui.interact(close.intersect(clip), Id::unique(("tab-x", t.id)), Sense::click());
+    let cr = cr.on_hover_text("Close tab (Ctrl+W)");
+    if cr.hovered() {
+        painter.circle_filled(close.center(), 9.0, p.hover);
+    }
+    icons::paint(
+        ui,
+        Icon::Close,
+        Rect::from_center_size(close.center(), Vec2::splat(12.0)),
+        if cr.hovered() { p.text } else { p.muted },
+    );
+    if cr.clicked() || (resp.middle_clicked() && !cr.hovered()) {
+        cmds.push(UiCommand::CloseTab { id: t.id });
+    } else if resp.clicked() && !cr.hovered() {
+        cmds.push(UiCommand::SwitchTab { id: t.id });
+    }
+}
+
+fn spinner(ui: &Ui, painter: &egui::Painter, c: Pos2, p: &Palette) {
+    let t = ui.input(|i| i.time) as f32;
+    let a0 = t * std::f32::consts::TAU / 0.7;
+    painter.circle_stroke(c, 6.0, Stroke::new(2.0, p.border));
+    let pts: Vec<Pos2> = (0..=10)
+        .map(|k| c + Vec2::angled(a0 + k as f32 * std::f32::consts::FRAC_PI_2 / 10.0) * 6.0)
+        .collect();
+    painter.add(Shape::line(pts, Stroke::new(2.0, p.cyan)));
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(16));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tab_width;
+
+    #[test]
+    fn tabs_shrink_then_stop_at_minimum() {
+        assert_eq!(tab_width(2000.0, 2), 200.0);
+        assert!((tab_width(600.0, 4) - 148.5).abs() < 0.01);
+        assert_eq!(tab_width(300.0, 10), 112.0);
+        assert_eq!(tab_width(500.0, 0), 200.0);
+    }
+}

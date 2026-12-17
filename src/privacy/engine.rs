@@ -1,4 +1,5 @@
 use super::lists::{self, ListSpec, LISTS};
+use super::hostset::HostSet;
 use super::Category;
 use adblock::lists::{ParseOptions, RuleTypes};
 use adblock::request::Request;
@@ -9,9 +10,14 @@ pub struct Engines {
     ads: Engine,
     trackers: Engine,
     malware: Engine,
+    /// Bulk hosts-style rules kept as hashes (see `hostset`).
+    trackers_set: HostSet,
+    malware_set: HostSet,
 }
 
-fn build_one(texts: Vec<String>, rule_types: RuleTypes) -> Engine {
+/// Lists are parsed one at a time so only one list text is alive at once (the cached lists
+/// total tens of MB of text; holding all of them doubled the peak memory).
+fn build_one(texts: impl Iterator<Item = String>, rule_types: RuleTypes) -> Engine {
     let mut set = FilterSet::new(false);
     let opts = ParseOptions {
         rule_types,
@@ -25,52 +31,60 @@ fn build_one(texts: Vec<String>, rule_types: RuleTypes) -> Engine {
 
 impl Engines {
     pub fn from_texts(
-        ads: Vec<String>,
-        trackers: Vec<String>,
-        malware: Vec<String>,
+        ads: impl Iterator<Item = String>,
+        trackers: impl Iterator<Item = String>,
+        malware: impl Iterator<Item = String>,
     ) -> Self {
+        let (mut trackers_set, mut malware_set) = (HostSet::default(), HostSet::default());
+        let trackers = trackers.map(|t| trackers_set.absorb(&t, false, false));
+        let trackers_engine = build_one(trackers, RuleTypes::NetworkOnly);
+        let malware = malware.map(|t| malware_set.absorb(&t, true, true));
+        let malware_engine = build_one(malware, RuleTypes::NetworkOnly);
+        trackers_set.finish();
+        malware_set.finish();
         Self {
             ads: build_one(ads, RuleTypes::All),
-            trackers: build_one(trackers, RuleTypes::NetworkOnly),
-            malware: build_one(malware, RuleTypes::NetworkOnly),
+            trackers: trackers_engine,
+            malware: malware_engine,
+            trackers_set,
+            malware_set,
         }
     }
 
     pub fn fallback() -> Self {
         Self::from_texts(
-            vec![lists::fallback_rules(Category::Ads)],
-            vec![lists::fallback_rules(Category::Trackers)],
-            Vec::new(),
+            std::iter::once(lists::fallback_rules(Category::Ads)),
+            std::iter::once(lists::fallback_rules(Category::Trackers)),
+            std::iter::empty(),
         )
     }
 
     pub fn from_cache(dir: &Path) -> Option<Self> {
-        let collect = |cat: Category| -> Vec<String> {
-            LISTS
-                .iter()
-                .filter(|s: &&ListSpec| s.category == cat)
-                .filter_map(|s| lists::read_cached(dir, s))
-                .collect()
-        };
-        let (mut ads, mut trackers, malware) = (
-            collect(Category::Ads),
-            collect(Category::Trackers),
-            collect(Category::Malware),
-        );
-        if ads.is_empty() && trackers.is_empty() && malware.is_empty() {
+        let any = LISTS.iter().any(|s: &ListSpec| dir.join(s.file).is_file());
+        if !any {
             return None;
         }
-        ads.push(lists::fallback_rules(Category::Ads));
-        trackers.push(lists::fallback_rules(Category::Trackers));
-        Some(Self::from_texts(ads, trackers, malware))
+        let collect = |cat: Category| {
+            LISTS
+                .iter()
+                .filter(move |s: &&ListSpec| s.category == cat)
+                .filter_map(|s| lists::read_cached(dir, s))
+        };
+        let fb = |cat: Category| std::iter::once(lists::fallback_rules(cat));
+        Some(Self::from_texts(
+            collect(Category::Ads).chain(fb(Category::Ads)),
+            collect(Category::Trackers).chain(fb(Category::Trackers)),
+            collect(Category::Malware),
+        ))
     }
 
     pub fn classify(&self, url: &str, source: &str, kind: &str) -> Option<Category> {
         let request = Request::new(url, source, kind, "GET").ok()?;
+        let third_party = || is_third_party(url, source);
         let blocked = |e: &Engine| e.check_network_request(&request).should_block();
-        if blocked(&self.malware) {
+        if self.malware_set.matches(url, third_party) || blocked(&self.malware) {
             Some(Category::Malware)
-        } else if blocked(&self.trackers) {
+        } else if self.trackers_set.matches(url, third_party) || blocked(&self.trackers) {
             Some(Category::Trackers)
         } else if blocked(&self.ads) {
             Some(Category::Ads)

@@ -1,13 +1,24 @@
 use crate::app::BrowserApp;
 use crate::events::AppEvent;
 use std::time::Duration;
-use tao::event_loop::EventLoopProxy;
+use crate::shell::Proxy;
 use wry::WebViewBuilder;
 
 pub const TICK: Duration = Duration::from_secs(15);
-pub const SLEEP_AFTER: Duration = Duration::from_secs(5 * 60);
 pub const DISCARD_AFTER: Duration = Duration::from_secs(30 * 60);
 pub const LOW_RAM_DISCARD_AFTER: Duration = Duration::from_secs(2 * 60);
+
+/// Media sites whose tabs are never frozen or unloaded, even when paused or muted.
+const MEDIA_HOSTS: &[&str] = &[
+    "youtube.com", "youtu.be", "spotify.com", "soundcloud.com", "twitch.tv", "netflix.com",
+    "vimeo.com", "primevideo.com", "disneyplus.com",
+];
+
+pub fn is_media_host(url: &str) -> bool {
+    crate::privacy::host_of(url).is_some_and(|h| {
+        MEDIA_HOSTS.iter().any(|d| h == *d || h.ends_with(&format!(".{d}")))
+    })
+}
 
 pub fn is_private_launch() -> bool {
     std::env::args().any(|a| a == "--private")
@@ -23,7 +34,12 @@ pub fn browser_args() -> String {
 #[cfg(windows)]
 pub fn configure<'a>(builder: WebViewBuilder<'a>, args: &str, private: bool) -> WebViewBuilder<'a> {
     use wry::WebViewBuilderExtWindows;
-    builder.with_additional_browser_args(args).with_incognito(private)
+    let b = builder.with_additional_browser_args(args).with_incognito(private);
+    // Extensions are off in private windows (like Chrome's default) and on otherwise.
+    match crate::extensions::enabled_dir().filter(|_| !private) {
+        Some(dir) => b.with_browser_extensions_enabled(true).with_extensions_path(dir),
+        None => b,
+    }
 }
 
 #[cfg(not(windows))]
@@ -31,7 +47,7 @@ pub fn configure<'a>(builder: WebViewBuilder<'a>, _args: &str, private: bool) ->
     builder.with_incognito(private)
 }
 
-pub fn spawn_ticker(proxy: EventLoopProxy<AppEvent>) {
+pub fn spawn_ticker(proxy: Proxy) {
     std::thread::spawn(move || loop {
         std::thread::sleep(TICK);
         if proxy.send_event(AppEvent::MemoryTick).is_err() {
@@ -86,6 +102,30 @@ pub fn wake_view(wv: &wry::WebView) {
 pub fn wake_view(_wv: &wry::WebView) {}
 
 impl BrowserApp {
+    /// Freezes a hidden tab right away: WebView2 trims its working set (memory compression)
+    /// and suspends scripts/rendering. Waking it later is instant and needs no reload.
+    /// Tabs that are loading, capturing, downloading or playing audio are left alone.
+    pub(crate) fn try_sleep_tab(&mut self, id: u64) -> bool {
+        if !self.store.state.memory_saver || id == self.active_tab_id {
+            return false;
+        }
+        let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else {
+            return false;
+        };
+        if tab.sleeping || tab.loading || tab.capture || tab.downloads > 0 {
+            return false;
+        }
+        let Some(wv) = tab.webview.as_ref() else {
+            return false;
+        };
+        if is_media_host(&tab.url) || playing_audio(wv) {
+            return false;
+        }
+        sleep_view(wv);
+        tab.sleeping = true;
+        true
+    }
+
     pub(crate) fn memory_tick(&mut self) {
         let mut changed = false;
         if self.store.state.memory_saver {
@@ -99,19 +139,24 @@ impl BrowserApp {
                     continue;
                 }
                 let idle = tab.last_active.elapsed();
-                let discard = idle >= DISCARD_AFTER || (low && idle >= LOW_RAM_DISCARD_AFTER);
-                if (discard || idle >= SLEEP_AFTER) && playing_audio(wv) {
-                    continue;
-                }
-                if discard {
+                if idle >= DISCARD_AFTER || (low && idle >= LOW_RAM_DISCARD_AFTER) {
+                    if is_media_host(&tab.url) || playing_audio(wv) {
+                        continue;
+                    }
                     tab.webview = None;
                     tab.sleeping = false;
                     changed = true;
-                } else if idle >= SLEEP_AFTER && !tab.sleeping {
-                    sleep_view(wv);
-                    tab.sleeping = true;
-                    changed = true;
                 }
+            }
+            // Catch-up for tabs that were busy (loading, audio) when they were left.
+            let pending: Vec<u64> = self
+                .tabs
+                .iter()
+                .filter(|t| t.id != active && !t.sleeping && t.webview.is_some())
+                .map(|t| t.id)
+                .collect();
+            for id in pending {
+                changed |= self.try_sleep_tab(id);
             }
         }
         self.sample_tab_memory();
@@ -155,9 +200,22 @@ impl BrowserApp {
     pub(crate) fn shutdown(&mut self) {
         self.store.save();
         if self.private {
-            self.overlay = None;
             self.tabs.clear();
             crate::private_profile::finish_private_session();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_media_host;
+
+    #[test]
+    fn media_hosts_are_kept_awake() {
+        assert!(is_media_host("https://www.youtube.com/watch?v=x"));
+        assert!(is_media_host("https://music.youtube.com/"));
+        assert!(is_media_host("https://youtu.be/abc"));
+        assert!(!is_media_host("https://notyoutube.com/"));
+        assert!(!is_media_host("https://example.com/youtube.com"));
     }
 }

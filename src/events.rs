@@ -1,6 +1,6 @@
 use crate::app::{apply_webview_theme, BrowserApp};
 use crate::omnibox;
-use crate::ui::UiCommand;
+use crate::ui::{Toast, UiCommand};
 use std::sync::atomic::Ordering;
 
 #[derive(Debug, Clone)]
@@ -13,13 +13,11 @@ pub enum ShortcutAction {
     TogglePanel(&'static str),
     Back,
     Forward,
-    Menu(&'static str),
+    Menu(UiCommand),
 }
 
 #[derive(Debug)]
 pub enum AppEvent {
-    UiReady,
-    SidebarReady,
     UiCommand(UiCommand),
     TabTitleChanged { id: u64, title: String },
     TabLoadState { id: u64, loading: bool, url: String },
@@ -28,9 +26,11 @@ pub enum AppEvent {
     BlockedCountUpdated,
     TabCapture { id: u64 },
     TabDownload { id: u64, started: bool },
-    MenuReady,
     MemoryTick,
     TabMemory { id: u64, mb: u64 },
+    ThemeCheck { id: u64 },
+    ExtResult { msg: String, load: Option<std::path::PathBuf> },
+    ThemeReload { id: u64 },
     Shortcut(ShortcutAction),
     Update(crate::updater::UpdateEvent),
     UpdateExit,
@@ -66,7 +66,11 @@ impl BrowserApp {
                 if let Some(tab) = self.active_tab() {
                     let title = tab.title.clone();
                     let url = tab.url.clone();
-                    self.store.toggle_bookmark(&title, &url);
+                    let saved = self.store.toggle_bookmark(&title, &url);
+                    self.toast = Some(Toast {
+                        text: if saved { "Saved to Bookmarks" } else { "Removed from Bookmarks" }.to_string(),
+                        at: std::time::Instant::now(),
+                    });
                     self.sync_ui();
                 }
             }
@@ -106,17 +110,13 @@ impl BrowserApp {
                 self.store.toggle_theme();
                 let light = self.store.is_light_theme();
                 self.is_light_theme.store(light, Ordering::Relaxed);
-                apply_webview_theme(&self.ui_webview, light);
-                apply_webview_theme(&self.sidebar_webview, light);
                 for tab in &self.tabs {
                     let Some(wv) = tab.webview.as_ref() else {
                         continue;
                     };
                     apply_webview_theme(wv, light);
-                    if omnibox::is_internal_newtab(&tab.url) {
-                        let _ = wv.reload();
-                    }
                 }
+                self.theme_changed();
                 self.sync_ui();
             }
             UiCommand::TogglePanel { panel } => {
@@ -127,9 +127,6 @@ impl BrowserApp {
                 }
                 self.update_layout();
                 self.sync_ui();
-                if self.open_panel.is_some() {
-                    let _ = self.sidebar_webview.focus();
-                }
             }
             cmd @ (UiCommand::CheckForUpdates
             | UiCommand::InstallUpdate
@@ -142,6 +139,9 @@ impl BrowserApp {
                     self.sync_ui();
                 }
             }
+            cmd @ (UiCommand::ExtInstall { .. }
+            | UiCommand::ExtToggle { .. }
+            | UiCommand::ExtRemove { .. }) => self.handle_ext_command(cmd),
             other => self.handle_menu_command(other),
         }
     }
@@ -163,25 +163,23 @@ impl BrowserApp {
             }
             ShortcutAction::Back => self.handle_ui_command(UiCommand::Back),
             ShortcutAction::Forward => self.handle_ui_command(UiCommand::Forward),
-            ShortcutAction::Menu(name) => {
-                let raw = format!(r#"{{"cmd":"{name}"}}"#);
-                if let Ok(cmd) = serde_json::from_str::<UiCommand>(&raw) {
-                    self.handle_ui_command(cmd);
-                }
-            }
+            ShortcutAction::Menu(cmd) => self.handle_ui_command(cmd),
         }
     }
 
     pub(crate) fn handle_user_event(&mut self, user_event: AppEvent) {
         match user_event {
-            AppEvent::UiReady | AppEvent::SidebarReady => self.sync_ui(),
-            AppEvent::MenuReady => self.sync_menu(),
             AppEvent::MemoryTick => self.memory_tick(),
+            AppEvent::ThemeCheck { id } => self.theme_check(id),
+            AppEvent::ExtResult { msg, load } => self.ext_finished(msg, load),
+            AppEvent::ThemeReload { id } => self.theme_reload(id),
             AppEvent::TabMemory { id, mb } => {
                 if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) {
                     tab.mem_mb = Some(mb);
                 }
-                self.sync_menu();
+                if self.menu_open {
+                    self.sync_ui();
+                }
             }
             AppEvent::UiCommand(cmd) => self.handle_ui_command(cmd),
             AppEvent::TabCapture { id } => {

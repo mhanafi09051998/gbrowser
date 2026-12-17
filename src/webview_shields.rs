@@ -1,7 +1,7 @@
 use crate::privacy::PrivacyEngine;
 use crate::AppEvent;
 use std::sync::Arc;
-use tao::event_loop::EventLoopProxy;
+use crate::shell::Proxy;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
     take_pwstr, DOMContentLoadedEventHandler, ExecuteScriptCompletedHandler,
@@ -40,7 +40,7 @@ fn read_source(core: &ICoreWebView2) -> String {
 pub fn attach_shields(
     webview: &WebView,
     privacy: Arc<PrivacyEngine>,
-    proxy: EventLoopProxy<AppEvent>,
+    proxy: Proxy,
 ) {
     let core = webview.webview();
     let env = webview.environment();
@@ -69,7 +69,7 @@ unsafe fn attach_request_filter(
     core: &ICoreWebView2,
     env: ICoreWebView2Environment,
     privacy: Arc<PrivacyEngine>,
-    proxy: EventLoopProxy<AppEvent>,
+    proxy: Proxy,
 ) {
     unsafe {
         let filter = HSTRING::from("*");

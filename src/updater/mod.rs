@@ -1,15 +1,16 @@
 mod github;
-mod http;
+pub(crate) mod http;
 mod install;
 mod settings;
 mod verify;
 
 use crate::app::BrowserApp;
 use crate::events::AppEvent;
-use crate::ui::UiCommand;
+use crate::ui::{BannerKind, UiCommand, UpdateBanner};
+use std::time::{Duration, Instant};
 use github::Release;
 use std::sync::Mutex;
-use tao::event_loop::EventLoopProxy;
+use crate::shell::Proxy;
 
 #[derive(Debug, Clone)]
 pub enum UpdateEvent {
@@ -26,7 +27,7 @@ fn pending() -> std::sync::MutexGuard<'static, Option<Release>> {
     PENDING.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-pub fn spawn_startup_check(proxy: EventLoopProxy<AppEvent>) {
+pub fn spawn_startup_check(proxy: Proxy) {
     let s = settings::load();
     if !settings::is_due(&s, settings::now()) {
         return;
@@ -37,7 +38,7 @@ pub fn spawn_startup_check(proxy: EventLoopProxy<AppEvent>) {
     });
 }
 
-fn run_check(proxy: &EventLoopProxy<AppEvent>, manual: bool) {
+fn run_check(proxy: &Proxy, manual: bool) {
     let mut s = settings::load();
     s.last_check = settings::now();
     settings::save(&s);
@@ -55,7 +56,7 @@ fn run_check(proxy: &EventLoopProxy<AppEvent>, manual: bool) {
     }
 }
 
-fn run_install(proxy: &EventLoopProxy<AppEvent>) {
+fn run_install(proxy: &Proxy) {
     let Some(rel) = pending().clone() else { return };
     let _ = proxy.send_event(AppEvent::Update(UpdateEvent::Downloading));
     let result = install::download_and_verify(&rel).and_then(|s| install::run_and_relaunch(&s));
@@ -69,7 +70,7 @@ fn run_install(proxy: &EventLoopProxy<AppEvent>) {
     }
 }
 
-fn spawn_exclusive(proxy: EventLoopProxy<AppEvent>, job: fn(&EventLoopProxy<AppEvent>)) {
+fn spawn_exclusive(proxy: Proxy, job: fn(&Proxy)) {
     {
         let mut b = BUSY.lock().unwrap_or_else(|e| e.into_inner());
         if *b {
@@ -90,7 +91,10 @@ impl BrowserApp {
                 spawn_exclusive(self.proxy.clone(), |p| run_check(p, true))
             }
             UiCommand::InstallUpdate => spawn_exclusive(self.proxy.clone(), run_install),
-            UiCommand::DismissUpdate => {}
+            UiCommand::DismissUpdate => {
+                self.update_banner = None;
+                self.sync_ui();
+            }
             UiCommand::SetAutoUpdate { enabled } => {
                 let mut s = settings::load();
                 s.auto_check = enabled;
@@ -101,15 +105,22 @@ impl BrowserApp {
     }
 
     pub(crate) fn handle_update_event(&mut self, ev: UpdateEvent) {
-        let (kind, text) = match ev {
-            UpdateEvent::Available { version } => ("available", version),
-            UpdateEvent::UpToDate => ("uptodate", env!("CARGO_PKG_VERSION").to_string()),
-            UpdateEvent::Downloading => ("downloading", String::new()),
-            UpdateEvent::Failed(e) => ("failed", e),
+        let (kind, text, auto) = match ev {
+            UpdateEvent::Available { version } => (BannerKind::Available, version, None),
+            UpdateEvent::UpToDate => (
+                BannerKind::UpToDate,
+                env!("CARGO_PKG_VERSION").to_string(),
+                Some(Duration::from_secs(4)),
+            ),
+            UpdateEvent::Downloading => (BannerKind::Downloading, String::new(), None),
+            UpdateEvent::Failed(e) => (BannerKind::Failed, e, Some(Duration::from_secs(6))),
         };
-        let payload = serde_json::json!({ "kind": kind, "text": text });
-        let script = format!("window.__gbrowserUpdateBanner && window.__gbrowserUpdateBanner({payload});");
-        let _ = self.ui_webview.evaluate_script(&script);
+        self.update_banner = Some(UpdateBanner {
+            kind,
+            text,
+            until: auto.map(|d| Instant::now() + d),
+        });
+        self.sync_ui();
     }
 
     pub(crate) fn exit_for_update(&mut self) {

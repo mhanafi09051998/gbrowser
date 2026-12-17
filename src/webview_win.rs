@@ -1,7 +1,7 @@
 use crate::privacy::PrivacyEngine;
 use crate::{AppEvent, ShortcutAction};
 use std::sync::Arc;
-use tao::event_loop::EventLoopProxy;
+use crate::shell::Proxy;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
 };
@@ -15,11 +15,11 @@ pub fn attach_windows_hooks(
     webview: &WebView,
     id: u64,
     privacy: Arc<PrivacyEngine>,
-    proxy: EventLoopProxy<AppEvent>,
+    proxy: Proxy,
 ) {
     let controller = webview.controller();
 
-    crate::webview_activity::attach_activity(webview, id, proxy.clone());
+    crate::webview_activity::attach_activity(webview, id, proxy.clone(), Arc::clone(&privacy));
     crate::webview_shields::attach_shields(webview, privacy, proxy.clone());
 
     unsafe {

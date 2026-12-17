@@ -1,180 +1,59 @@
-use crate::app::{apply_webview_theme, BrowserApp};
-use crate::events::AppEvent;
-use crate::ui::{UiCommand, CHROME_HEIGHT};
-use crate::{memory, omnibox};
-use serde::Serialize;
-use std::sync::atomic::Ordering;
-use tao::dpi::{LogicalPosition, LogicalSize};
-use wry::{PageLoadEvent, Rect, WebViewBuilder};
+//! Hamburger menu. Page webviews are native child windows that paint above egui, so the menu
+//! lives in its own borderless always-on-top viewport positioned under the button.
+use super::theme::Palette;
+use super::{menu_items, UiCommand, UiSnapshot, UiState};
+use eframe::egui::{self, CornerRadius, Frame, Key, Margin, Modifiers, Pos2, ScrollArea, Stroke, ViewportBuilder, ViewportId};
+use std::time::Instant;
 
-const FIND_WIDTH: u32 = 380;
-const FIND_HEIGHT: u32 = 56;
+pub const MENU_WIDTH: f32 = 300.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OverlayMode {
-    Menu,
-    Find,
-}
-
-#[derive(Serialize)]
-struct MenuTab {
-    id: u64,
-    title: String,
-    state: &'static str,
-    mem_mb: Option<u64>,
-    active: bool,
-}
-
-#[derive(Serialize)]
-struct MenuState {
-    mode: &'static str,
-    private: bool,
-    version: &'static str,
-    zoom_pct: u32,
-    fullscreen: bool,
-    sidebar_on: bool,
-    memory_saver: bool,
-    tabs: Vec<MenuTab>,
-}
-
-pub fn menu_html(light_theme: bool) -> String {
-    let theme = if light_theme { "light" } else { "dark" };
-    let template = concat!(
-        r##"<!DOCTYPE html>
-<html lang="en" data-theme="__THEME__">
-<head>
-<meta charset="utf-8" />
-<title>GBrowser Menu</title>
-<style>
-"##,
-        include_str!("../../assets/web/menu.css"),
-        r##"</style>
-</head>
-<body>
-"##,
-        include_str!("../../assets/web/menu_body.html"),
-        "\n<script>\n",
-        include_str!("../../assets/web/menu.js"),
-        "</script>\n</body>\n</html>"
-    );
-    template.replace("__THEME__", theme)
-}
-
-impl BrowserApp {
-    fn overlay_bounds(&self, mode: OverlayMode) -> Rect {
-        let size = self
-            .window
-            .inner_size()
-            .to_logical::<u32>(self.window.scale_factor());
-        let w = size.width.max(1);
-        let h = size.height.saturating_sub(CHROME_HEIGHT).max(1);
-        match mode {
-            OverlayMode::Menu => Rect {
-                position: LogicalPosition::new(0, CHROME_HEIGHT as i32).into(),
-                size: LogicalSize::new(w, h).into(),
-            },
-            OverlayMode::Find => Rect {
-                position: LogicalPosition::new(
-                    // Anchor to the page area, not under the sidebar.
-                    w.saturating_sub(self.sidebar_width(w))
-                        .saturating_sub(FIND_WIDTH + 16) as i32,
-                    CHROME_HEIGHT as i32 + 4,
-                )
-                .into(),
-                size: LogicalSize::new(FIND_WIDTH.min(w), FIND_HEIGHT).into(),
-            },
-        }
+pub fn show(ctx: &egui::Context, snap: &UiSnapshot, st: &mut UiState, p: &Palette, cmds: &mut Vec<UiCommand>) {
+    if !snap.menu_open {
+        return;
     }
-
-    pub(crate) fn layout_overlay(&self) {
-        if let Some(ov) = self.overlay.as_ref() {
-            let _ = ov.set_bounds(self.overlay_bounds(self.overlay_mode));
+    let (inner, monitor) = ctx.input(|i| (i.viewport().inner_rect, i.viewport().monitor_size));
+    let (Some(inner), Some(btn)) = (inner, st.menu_btn) else {
+        return;
+    };
+    let pos = Pos2::new(inner.min.x + btn.max.x - MENU_WIDTH + 4.0, inner.min.y + btn.max.y + 6.0);
+    let max_h = monitor.map_or(700.0, |m| (m.y - pos.y - 16.0).max(240.0));
+    let h = st.menu_h.clamp(120.0, max_h);
+    let builder = ViewportBuilder::default()
+        .with_title("GBrowser menu")
+        .with_inner_size([MENU_WIDTH, h])
+        .with_position(pos)
+        .with_decorations(false)
+        .with_resizable(false)
+        .with_taskbar(false)
+        .with_always_on_top();
+    let mut close = false;
+    ctx.show_viewport_immediate(ViewportId::from_hash_of("gbrowser-menu"), builder, |ui, _class| {
+        let (focused, closing) = ui.ctx().input(|i| (i.viewport().focused, i.viewport().close_requested()));
+        match focused {
+            Some(true) => st.menu_focus_seen = true,
+            Some(false) if st.menu_focus_seen => close = true,
+            _ => {}
         }
-    }
-
-    /// The overlay is created on demand (so it sits above the tab views) and dropped on close.
-    pub(crate) fn open_overlay(&mut self, mode: OverlayMode) {
-        self.close_overlay();
-        let bounds = self.overlay_bounds(mode);
-        let light = self.is_light_theme.load(Ordering::Relaxed);
-        let ipc_proxy = self.proxy.clone();
-        let ready_proxy = self.proxy.clone();
-        let builder = WebViewBuilder::new_with_web_context(&mut self.web_context)
-            .with_transparent(true)
-            .with_bounds(bounds)
-            .with_html(menu_html(light))
-            .with_on_page_load_handler(move |event, _url| {
-                if matches!(event, PageLoadEvent::Finished) {
-                    let _ = ready_proxy.send_event(AppEvent::MenuReady);
-                }
-            })
-            .with_ipc_handler(move |req| {
-                if let Ok(cmd) = serde_json::from_str::<UiCommand>(req.body()) {
-                    let _ = ipc_proxy.send_event(AppEvent::UiCommand(cmd));
-                }
+        if closing || ui.ctx().input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            close = true;
+        }
+        let frame = Frame::new()
+            .fill(p.menu_bg)
+            .stroke(Stroke::new(1.0, p.menu_border))
+            .corner_radius(CornerRadius::same(4))
+            .inner_margin(Margin::symmetric(0, 6));
+        egui::CentralPanel::default().frame(frame).show(ui, |ui| {
+            ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                let used = menu_items::show(ui, snap, st, p, cmds);
+                st.menu_h = used + 14.0;
             });
-        if let Ok(wv) = memory::configure(builder, &self.browser_args, self.private)
-            .build_as_child(&self.window)
-        {
-            apply_webview_theme(&wv, light);
-            let _ = wv.focus();
-            self.overlay = Some(wv);
-            self.overlay_mode = mode;
-        }
+        });
+    });
+    if close {
+        st.menu_closed_at = Some(Instant::now());
+        cmds.push(UiCommand::CloseMenu);
     }
-
-    pub(crate) fn close_overlay(&mut self) {
-        if self.overlay.take().is_some() {
-            if self.overlay_mode == OverlayMode::Find {
-                self.run_in_active("getSelection().removeAllRanges();");
-            }
-            if let Some(wv) = self.active_view() {
-                let _ = wv.focus();
-            }
-        }
-    }
-
-    pub(crate) fn sync_menu(&self) {
-        let Some(ov) = self.overlay.as_ref() else {
-            return;
-        };
-        let zoom = self.active_tab().map(|t| t.zoom).unwrap_or(1.0);
-        let state = MenuState {
-            mode: if self.overlay_mode == OverlayMode::Find {
-                "find"
-            } else {
-                "menu"
-            },
-            private: self.private,
-            version: env!("CARGO_PKG_VERSION"),
-            zoom_pct: (zoom * 100.0).round() as u32,
-            fullscreen: self.window.fullscreen().is_some(),
-            sidebar_on: self.open_panel.is_some(),
-            memory_saver: self.store.state.memory_saver,
-            tabs: self
-                .tabs
-                .iter()
-                .map(|t| MenuTab {
-                    id: t.id,
-                    title: if omnibox::is_internal_newtab(&t.url) {
-                        "New Tab".to_string()
-                    } else {
-                        t.title.clone()
-                    },
-                    state: if t.webview.is_none() {
-                        "discarded"
-                    } else if t.sleeping {
-                        "sleeping"
-                    } else {
-                        "active"
-                    },
-                    mem_mb: t.mem_mb,
-                    active: t.id == self.active_tab_id,
-                })
-                .collect(),
-        };
-        if let Ok(json) = serde_json::to_string(&state) {
-            let _ = ov.evaluate_script(&format!("window.__gbMenuUpdate({json});"));
-        }
+    if cmds.iter().any(|c| matches!(c, UiCommand::CloseMenu)) {
+        st.menu_closed_at = Some(Instant::now());
     }
 }

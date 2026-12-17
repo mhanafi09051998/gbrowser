@@ -57,6 +57,42 @@ pub const LISTS: &[ListSpec] = &[
         url: "https://malware-filter.gitlab.io/phishing-filter/phishing-filter.txt",
         category: Category::Malware,
     },
+    ListSpec {
+        name: "ABPindo (Indonesia)",
+        file: "abpindo.txt",
+        url: "https://raw.githubusercontent.com/ABPindo/indonesianadblockrules/master/subscriptions/abpindo.txt",
+        category: Category::Ads,
+    },
+    ListSpec {
+        name: "uBlock privacy",
+        file: "ublock-privacy.txt",
+        url: "https://ublockorigin.github.io/uAssets/filters/privacy.txt",
+        category: Category::Trackers,
+    },
+    ListSpec {
+        name: "AdGuard tracking protection",
+        file: "adguard-tracking.txt",
+        url: "https://filters.adtidy.org/extension/ublock/filters/3_optimized.txt",
+        category: Category::Trackers,
+    },
+    ListSpec {
+        name: "uBlock unbreak",
+        file: "ublock-unbreak.txt",
+        url: "https://ublockorigin.github.io/uAssets/filters/unbreak.txt",
+        category: Category::Ads,
+    },
+    ListSpec {
+        name: "uBlock quick fixes",
+        file: "ublock-quick-fixes.txt",
+        url: "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt",
+        category: Category::Ads,
+    },
+    ListSpec {
+        name: "EasyList cookie notices",
+        file: "easylist-cookies.txt",
+        url: "https://secure.fanboy.co.nz/fanboy-cookiemonster_ubo.txt",
+        category: Category::Ads,
+    },
 ];
 
 const FALLBACK_AD_DOMAINS: &[&str] = &[
@@ -116,6 +152,33 @@ pub fn fallback_rules(category: Category) -> String {
 pub fn filters_dir() -> PathBuf {
     let base = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
     base.join("GBrowser").join("filters")
+}
+
+/// One filter list with the modification time of its cached copy (None = not downloaded yet).
+pub struct ListStatus {
+    pub name: &'static str,
+    pub category: &'static str,
+    pub updated: Option<u64>,
+}
+
+pub fn list_status() -> Vec<ListStatus> {
+    let dir = filters_dir();
+    LISTS
+        .iter()
+        .map(|spec| ListStatus {
+            name: spec.name,
+            category: match spec.category {
+                Category::Ads => "Ads",
+                Category::Trackers => "Trackers",
+                Category::Malware => "Malware",
+            },
+            updated: fs::metadata(dir.join(spec.file))
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs()),
+        })
+        .collect()
 }
 
 pub fn read_cached(dir: &Path, spec: &ListSpec) -> Option<String> {

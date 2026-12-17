@@ -37,11 +37,16 @@ pub fn build_script(engines: &Engines, url: &str) -> Option<String> {
             .filter(|s| is_safe_selector(s)),
     );
     let json = serde_json::to_string(&selectors).ok()?;
+    let rail = if super::google_rail::applies_to(url) {
+        super::google_rail::SCRIPT
+    } else {
+        ""
+    };
     Some(format!(
         "(function(){{try{{var s=document.createElement('style');s.id='__gb_cosmetic';\
          (document.head||document.documentElement).appendChild(s);var sh=s.sheet;\
          {json}.forEach(function(x){{try{{sh.insertRule(x+'{{display:none!important}}',sh.cssRules.length);}}catch(e){{}}}});\
-         }}catch(e){{}}}})();"
+         }}catch(e){{}}}})();{rail}"
     ))
 }
 
@@ -52,9 +57,9 @@ mod tests {
     #[test]
     fn script_contains_generic_and_site_rules() {
         let engines = Engines::from_texts(
-            vec!["example.com##.promo-box\n".to_string()],
-            Vec::new(),
-            Vec::new(),
+            std::iter::once("example.com##.promo-box\n".to_string()),
+            std::iter::empty(),
+            std::iter::empty(),
         );
         let script = build_script(&engines, "https://example.com/page").unwrap();
         assert!(script.contains(".promo-box"));

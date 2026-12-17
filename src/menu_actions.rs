@@ -1,7 +1,6 @@
 use crate::app::BrowserApp;
-use crate::ui::{OverlayMode, UiCommand};
+use crate::ui::{FocusReq, UiCommand};
 use std::process::Command;
-use tao::window::Fullscreen;
 
 const ZOOM_STEPS: [f64; 17] = [
     0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 5.0,
@@ -25,6 +24,35 @@ fn next_zoom(current: f64, up: bool) -> f64 {
 }
 
 impl BrowserApp {
+    /// Closes the popup menu and the find row, handing the keyboard back to the page.
+    pub(crate) fn close_overlay(&mut self) {
+        self.menu_open = false;
+        if self.find_open {
+            self.find_open = false;
+            self.run_in_active("getSelection().removeAllRanges();");
+            self.update_layout();
+        }
+        if let Some(wv) = self.active_view() {
+            let _ = wv.focus();
+        }
+    }
+
+    /// Wipes cookies/cache of the profile. Uses any live webview, or a throwaway hidden one
+    /// when only the native homepage is open.
+    fn clear_site_data(&mut self) {
+        if let Some(wv) = self.tabs.iter().find_map(|t| t.webview.as_ref()) {
+            let _ = wv.clear_all_browsing_data();
+            return;
+        }
+        use wry::WebViewBuilder;
+        let builder = WebViewBuilder::new_with_web_context(&mut self.web_context).with_visible(false);
+        if let Ok(wv) = crate::memory::configure(builder, &self.browser_args, self.private)
+            .build_as_child(&self.window)
+        {
+            let _ = wv.clear_all_browsing_data();
+        }
+    }
+
     pub(crate) fn run_in_active(&self, script: &str) {
         if let Some(wv) = self.active_view() {
             let _ = wv.evaluate_script(script);
@@ -53,13 +81,12 @@ impl BrowserApp {
         if let Some(wv) = tab.webview.as_ref() {
             let _ = wv.zoom(tab.zoom);
         }
-        self.sync_menu();
+        self.sync_ui();
     }
 
     /// Native yes/no box (default: No) so a stray keystroke cannot wipe the user's data.
     #[cfg(windows)]
     fn confirm_delete_data(&self) -> bool {
-        use tao::platform::windows::WindowExtWindows;
         use windows::core::w;
         use windows::Win32::Foundation::HWND;
         use windows::Win32::UI::WindowsAndMessaging::{
@@ -85,23 +112,29 @@ impl BrowserApp {
     pub(crate) fn handle_menu_command(&mut self, cmd: UiCommand) {
         match cmd {
             UiCommand::ToggleMenu => {
-                if self.overlay.is_some() && self.overlay_mode == OverlayMode::Menu {
-                    self.close_overlay();
-                } else {
-                    self.open_overlay(OverlayMode::Menu);
-                }
+                self.menu_open = !self.menu_open;
+                self.sync_ui();
             }
-            UiCommand::CloseMenu | UiCommand::FindClose => self.close_overlay(),
+            UiCommand::CloseMenu => {
+                self.menu_open = false;
+                self.sync_ui();
+            }
+            UiCommand::FindClose => {
+                self.close_overlay();
+                self.sync_ui();
+            }
             UiCommand::NewWindow => {
                 self.close_overlay();
                 self.spawn_window(false);
+                self.sync_ui();
             }
             UiCommand::NewPrivateWindow => {
                 self.close_overlay();
                 self.spawn_window(true);
+                self.sync_ui();
             }
             UiCommand::ToggleSidebar => {
-                self.close_overlay();
+                self.menu_open = false;
                 let next = if self.open_panel.is_some() {
                     UiCommand::ClosePanel
                 } else {
@@ -112,7 +145,7 @@ impl BrowserApp {
                 self.handle_ui_command(next);
             }
             UiCommand::OpenDownloads => {
-                self.close_overlay();
+                self.menu_open = false;
                 if let Some(dir) = dirs::download_dir() {
                     let opener = if cfg!(windows) { "explorer" } else { "xdg-open" };
                     let _ = Command::new(opener).arg(dir).spawn();
@@ -125,28 +158,30 @@ impl BrowserApp {
             }
             UiCommand::DeleteBrowsingData => {
                 self.store.clear_history();
-                let _ = self.ui_webview.clear_all_browsing_data();
+                self.clear_site_data();
                 self.sync_ui();
             }
             UiCommand::ZoomIn => self.set_zoom(Some(true)),
             UiCommand::ZoomOut => self.set_zoom(Some(false)),
             UiCommand::ZoomReset => self.set_zoom(None),
             UiCommand::Fullscreen => {
-                let next = if self.window.fullscreen().is_some() {
-                    None
-                } else {
-                    Some(Fullscreen::Borderless(None))
-                };
+                let next = !self.window.is_fullscreen();
                 self.window.set_fullscreen(next);
-                self.sync_menu();
+                self.sync_ui();
             }
             UiCommand::Print => {
-                self.close_overlay();
+                self.menu_open = false;
                 if let Some(wv) = self.active_view() {
                     let _ = wv.print();
                 }
             }
-            UiCommand::FindOpen => self.open_overlay(OverlayMode::Find),
+            UiCommand::FindOpen => {
+                self.menu_open = false;
+                self.find_open = true;
+                self.focus_req.set(FocusReq::Find);
+                self.update_layout();
+                self.sync_ui();
+            }
             UiCommand::FindQuery { text, backwards } => {
                 if let Ok(q) = serde_json::to_string(&text) {
                     self.run_in_active(&format!("window.find({q},false,{backwards},true);"));

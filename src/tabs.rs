@@ -1,11 +1,9 @@
 use crate::app::{apply_webview_theme, BrowserApp};
 use crate::events::AppEvent;
-use crate::{memory, omnibox, privacy, ui};
-use std::borrow::Cow;
+use crate::{memory, omnibox, privacy};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
-use wry::http::Response;
 use wry::{NewWindowResponse, PageLoadEvent, WebView, WebViewBuilder};
 
 type BoxErr = Box<dyn std::error::Error>;
@@ -15,7 +13,8 @@ pub(crate) struct Tab {
     pub(crate) title: String,
     pub(crate) url: String,
     pub(crate) loading: bool,
-    /// `None` means the tab was discarded to save memory; it is rebuilt on demand.
+    /// `None` means either the native homepage (no webview needed) or a tab discarded to save
+    /// memory; discarded tabs are rebuilt on demand. See `is_newtab` / `is_discarded`.
     pub(crate) webview: Option<WebView>,
     pub(crate) last_active: Instant,
     pub(crate) sleeping: bool,
@@ -24,6 +23,19 @@ pub(crate) struct Tab {
     /// Camera/microphone was requested by the page since the last navigation.
     pub(crate) capture: bool,
     pub(crate) downloads: u32,
+    /// The theme changed while this tab was in the background; re-check it when shown.
+    pub(crate) theme_stale: bool,
+}
+
+impl Tab {
+    /// The homepage is drawn natively and owns no webview.
+    pub(crate) fn is_newtab(&self) -> bool {
+        omnibox::is_internal_newtab(&self.url)
+    }
+
+    pub(crate) fn is_discarded(&self) -> bool {
+        self.webview.is_none() && !self.is_newtab()
+    }
 }
 
 impl BrowserApp {
@@ -31,8 +43,13 @@ impl BrowserApp {
         self.close_overlay();
         let id = self.next_tab_id;
         self.next_tab_id += 1;
-        let webview = self.build_tab_webview(id, &initial_url)?;
-        let title = if omnibox::is_internal_newtab(&initial_url) {
+        let newtab = omnibox::is_internal_newtab(&initial_url);
+        let webview = if newtab {
+            None
+        } else {
+            Some(self.build_tab_webview(id, &initial_url)?)
+        };
+        let title = if newtab {
             "New Tab".to_string()
         } else {
             initial_url.clone()
@@ -42,13 +59,14 @@ impl BrowserApp {
             title,
             url: initial_url,
             loading: false,
-            webview: Some(webview),
+            webview,
             last_active: Instant::now(),
             sleeping: false,
             zoom: 1.0,
             mem_mb: None,
             capture: false,
             downloads: 0,
+            theme_stale: false,
         });
         self.switch_tab(id);
         Ok(())
@@ -60,21 +78,12 @@ impl BrowserApp {
         let nav_proxy = self.proxy.clone();
         let new_win_proxy = self.proxy.clone();
         let nav_privacy = Arc::clone(&self.privacy);
-        let theme_flag = Arc::clone(&self.is_light_theme);
 
         let bounds = self.content_bounds();
         let builder = WebViewBuilder::new_with_web_context(&mut self.web_context)
             .with_bounds(bounds)
             .with_clipboard(true)
             .with_initialization_script(privacy::content_init_script())
-            .with_custom_protocol("gbrowser".into(), move |_id, _req| {
-                let html = ui::newtab_html(theme_flag.load(Ordering::Relaxed));
-                Response::builder()
-                    .status(200)
-                    .header("Content-Type", "text/html; charset=utf-8")
-                    .body(Cow::Owned(html.into_bytes()))
-                    .expect("valid static response")
-            })
             .with_url(initial_url)
             .with_document_title_changed_handler(move |title| {
                 let _ = title_proxy.send_event(AppEvent::TabTitleChanged { id, title });
@@ -143,11 +152,15 @@ impl BrowserApp {
                 }
             }
         }
+        if prev != id {
+            self.try_sleep_tab(prev);
+        }
+        self.theme_check_if_stale(id);
         self.sync_ui();
     }
 
     fn restore_if_discarded(&mut self, id: u64) {
-        let Some(tab) = self.tabs.iter().find(|t| t.id == id && t.webview.is_none()) else {
+        let Some(tab) = self.tabs.iter().find(|t| t.id == id && t.is_discarded()) else {
             return;
         };
         let (url, zoom) = (tab.url.clone(), tab.zoom);
@@ -198,11 +211,33 @@ impl BrowserApp {
             self.privacy.https_only(),
             self.privacy.block_ads_trackers(),
         );
-        if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == self.active_tab_id) {
+        let id = self.active_tab_id;
+        let Some(idx) = self.tabs.iter().position(|t| t.id == id) else {
+            return;
+        };
+        if omnibox::is_internal_newtab(&resolved) {
+            // Home: drop the page; the native homepage needs no webview.
+            let tab = &mut self.tabs[idx];
+            tab.webview = None;
+            tab.sleeping = false;
+            tab.loading = false;
+            tab.title = "New Tab".to_string();
+            tab.url = resolved;
+        } else if self.tabs[idx].webview.is_some() {
+            let tab = &mut self.tabs[idx];
             tab.url = resolved.clone();
             if let Some(wv) = tab.webview.as_ref() {
                 let _ = wv.load_url(&resolved);
             }
+        } else if let Ok(wv) = self.build_tab_webview(id, &resolved) {
+            // Navigating away from the homepage (or a discarded tab) creates the webview on demand.
+            let tab = &mut self.tabs[idx];
+            let _ = wv.zoom(tab.zoom);
+            tab.url = resolved;
+            tab.title = tab.url.clone();
+            tab.webview = Some(wv);
+            tab.sleeping = false;
+            tab.last_active = Instant::now();
         }
         self.sync_ui();
     }
