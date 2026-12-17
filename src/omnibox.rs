@@ -1,0 +1,270 @@
+use std::net::IpAddr;
+use url::Url;
+
+pub const NEWTAB_DISPLAY: &str = "gbrowser://newtab";
+
+const TRACKING_PARAMS: &[&str] = &[
+    "utm_source",
+    "utm_medium",
+    "utm_campaign",
+    "utm_term",
+    "utm_content",
+    "utm_id",
+    "fbclid",
+    "gclid",
+    "dclid",
+    "msclkid",
+    "mc_eid",
+    "yclid",
+    "twclid",
+    "igshid",
+    "_hsenc",
+    "_hsmi",
+];
+
+#[cfg(windows)]
+pub fn newtab_internal_url() -> &'static str {
+    "http://gbrowser.localhost/newtab"
+}
+
+#[cfg(not(windows))]
+pub fn newtab_internal_url() -> &'static str {
+    "gbrowser://localhost/newtab"
+}
+
+pub fn is_internal_newtab(raw_url: &str) -> bool {
+    let trimmed = raw_url.trim().trim_end_matches('/');
+    trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("about:blank")
+        || trimmed.eq_ignore_ascii_case(NEWTAB_DISPLAY)
+        || trimmed.eq_ignore_ascii_case("gbrowser://localhost/newtab")
+        || trimmed.eq_ignore_ascii_case("http://gbrowser.localhost/newtab")
+        || trimmed.eq_ignore_ascii_case("https://gbrowser.localhost/newtab")
+}
+
+pub fn display_url(raw_url: &str) -> String {
+    if is_internal_newtab(raw_url) {
+        String::new()
+    } else {
+        raw_url.to_string()
+    }
+}
+
+pub fn is_local_or_private_host(host: &str) -> bool {
+    let h = host.trim_matches(|c| c == '[' || c == ']').to_ascii_lowercase();
+    if h == "localhost" || h.ends_with(".localhost") || h.ends_with(".local") {
+        return true;
+    }
+    if let Ok(ip) = h.parse::<IpAddr>() {
+        return match ip {
+            IpAddr::V4(v4) => {
+                v4.is_loopback()
+                    || v4.is_private()
+                    || v4.is_link_local()
+                    || v4.is_unspecified()
+            }
+            IpAddr::V6(v6) => {
+                v6.is_loopback()
+                    || v6.is_unspecified()
+                    || (v6.segments()[0] & 0xfe00) == 0xfc00
+                    || (v6.segments()[0] & 0xffc0) == 0xfe80
+            }
+        };
+    }
+    false
+}
+
+pub fn resolve_input(raw: &str, https_only: bool, strip_trackers: bool) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || is_internal_newtab(trimmed) {
+        return newtab_internal_url().to_string();
+    }
+
+    if let Ok(parsed) = Url::parse(trimmed) {
+        if matches!(parsed.scheme(), "http" | "https") && parsed.host_str().is_some() {
+            return apply_url_privacy(parsed, https_only, strip_trackers);
+        }
+    }
+
+    if !trimmed.contains(char::is_whitespace) {
+        let host_part = trimmed
+            .split('/')
+            .next()
+            .unwrap_or(trimmed);
+        let bare_host = if host_part.starts_with('[') {
+            host_part
+                .split(']')
+                .next()
+                .map(|s| format!("{s}]"))
+                .unwrap_or_else(|| host_part.to_string())
+        } else {
+            host_part.split(':').next().unwrap_or(host_part).to_string()
+        };
+
+        if is_local_or_private_host(&bare_host) {
+            if let Ok(parsed) = Url::parse(&format!("http://{trimmed}")) {
+                return apply_url_privacy(parsed, https_only, strip_trackers);
+            }
+        }
+
+        if looks_like_domain(&bare_host) {
+            if let Ok(parsed) = Url::parse(&format!("https://{trimmed}")) {
+                return apply_url_privacy(parsed, https_only, strip_trackers);
+            }
+        }
+    }
+
+    let mut search = Url::parse("https://duckduckgo.com/").expect("valid static search URL");
+    search.query_pairs_mut().append_pair("q", trimmed);
+    search.to_string()
+}
+
+pub fn sanitize_navigation_url(
+    raw_url: &str,
+    https_only: bool,
+    strip_trackers: bool,
+) -> Option<String> {
+    if is_internal_newtab(raw_url) {
+        return None;
+    }
+    let parsed = Url::parse(raw_url).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return None;
+    }
+    let cleaned = apply_url_privacy(parsed, https_only, strip_trackers);
+    if cleaned != raw_url {
+        Some(cleaned)
+    } else {
+        None
+    }
+}
+
+fn apply_url_privacy(mut url: Url, https_only: bool, strip_trackers: bool) -> String {
+    if https_only && url.scheme() == "http" {
+        if let Some(host) = url.host_str() {
+            if !is_local_or_private_host(host) {
+                let _ = url.set_scheme("https");
+            }
+        }
+    }
+
+    if strip_trackers && url.query().is_some() {
+        let kept: Vec<(String, String)> = url
+            .query_pairs()
+            .filter(|(k, _)| {
+                let lower = k.to_ascii_lowercase();
+                !TRACKING_PARAMS.contains(&lower.as_str())
+            })
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect();
+
+        let original_count = url.query_pairs().count();
+        if kept.len() != original_count {
+            if kept.is_empty() {
+                url.set_query(None);
+            } else {
+                let mut pairs = url.query_pairs_mut();
+                pairs.clear();
+                for (k, v) in kept {
+                    pairs.append_pair(&k, &v);
+                }
+            }
+        }
+    }
+
+    url.to_string()
+}
+
+fn looks_like_domain(host: &str) -> bool {
+    let trimmed = host.trim_end_matches('.');
+    if trimmed.is_empty() || !trimmed.contains('.') || trimmed.starts_with('.') {
+        return false;
+    }
+    let parts: Vec<&str> = trimmed.split('.').collect();
+    if parts.len() < 2 {
+        return false;
+    }
+    let tld = parts.last().copied().unwrap_or("");
+    if tld.len() < 2 || !tld.chars().all(|c| c.is_ascii_alphabetic()) {
+        return false;
+    }
+    parts.iter().all(|label| {
+        !label.is_empty()
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-')
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_search_queries_to_duckduckgo() {
+        let out = resolve_input("rust webview2 tutorial", true, true);
+        assert_eq!(out, "https://duckduckgo.com/?q=rust+webview2+tutorial");
+    }
+
+    #[test]
+    fn resolves_bare_domain_to_https() {
+        assert_eq!(
+            resolve_input("rust-lang.org", true, true),
+            "https://rust-lang.org/"
+        );
+        assert_eq!(
+            resolve_input("github.com/rust-lang/rust", true, true),
+            "https://github.com/rust-lang/rust"
+        );
+    }
+
+    #[test]
+    fn preserves_http_for_localhost_and_private_ips() {
+        assert_eq!(
+            resolve_input("localhost:3000", true, true),
+            "http://localhost:3000/"
+        );
+        assert_eq!(
+            resolve_input("http://127.0.0.1:8080/api", true, true),
+            "http://127.0.0.1:8080/api"
+        );
+        assert_eq!(
+            resolve_input("http://192.168.1.10/status", true, true),
+            "http://192.168.1.10/status"
+        );
+    }
+
+    #[test]
+    fn upgrades_public_http_when_https_only_enabled() {
+        assert_eq!(
+            resolve_input("http://example.com/docs", true, true),
+            "https://example.com/docs"
+        );
+        assert_eq!(
+            resolve_input("http://example.com/docs", false, true),
+            "http://example.com/docs"
+        );
+    }
+
+    #[test]
+    fn strips_tracking_query_params_only() {
+        let input = "https://example.com/page?id=42&utm_source=x&fbclid=abc&lang=en";
+        assert_eq!(
+            sanitize_navigation_url(input, true, true),
+            Some("https://example.com/page?id=42&lang=en".to_string())
+        );
+        assert_eq!(
+            sanitize_navigation_url("https://example.com/page?id=42", true, true),
+            None
+        );
+    }
+
+    #[test]
+    fn recognizes_internal_newtab() {
+        assert!(is_internal_newtab("gbrowser://newtab"));
+        assert!(is_internal_newtab(newtab_internal_url()));
+        assert_eq!(resolve_input("", true, true), newtab_internal_url());
+    }
+}

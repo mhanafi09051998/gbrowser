@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Run unit tests
+        run: cargo test
+      - name: Run clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Build release binary
+        run: cargo build --release
+      - name: Verify gbrowser.exe exists
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "target/release/gbrowser.exe")) {
+            Write-Error "target/release/gbrowser.exe was not produced"
+            exit 1
+          }
+          Get-Item "target/release/gbrowser.exe" | Select-Object Name, Length

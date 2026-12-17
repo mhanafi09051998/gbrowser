@@ -1,0 +1,12 @@
+/target
+**/*.rs.bk
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+*.p12
+*.sig
+*.log
+.DS_Store
+Thumbs.db

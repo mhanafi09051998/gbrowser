@@ -1,0 +1,39 @@
+[package]
+name = "gbrowser"
+version = "0.1.0"
+edition = "2021"
+authors = ["Muhammad Hanafi"]
+description = "Lightweight, privacy-focused desktop web browser written in Rust"
+license = "MIT"
+repository = "https://github.com/mhanafi09051998/gbrowser"
+readme = "README.md"
+keywords = ["browser", "webview2", "privacy", "desktop", "rust"]
+categories = ["gui", "web-programming"]
+
+[[bin]]
+name = "gbrowser"
+path = "src/main.rs"
+
+[dependencies]
+dirs = "7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tao = "0.38"
+url = "2.5"
+wry = "0.58"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_UI_Input_KeyboardAndMouse",
+] }
+windows-core = "0.62"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
