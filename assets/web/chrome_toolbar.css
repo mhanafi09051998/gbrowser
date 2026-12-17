@@ -1,0 +1,179 @@
+  /* Chrome-style Navigation & Omnibox Toolbar */
+  .toolbar {
+    position: relative;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 10px;
+    background: var(--toolbar-bg);
+    border-bottom: 1px solid var(--border);
+  }
+  .progress-bar {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--accent-cyan));
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+  .progress-bar.loading {
+    opacity: 1;
+    width: 100%;
+    animation: load-sweep 1.2s ease-in-out infinite;
+  }
+  @keyframes load-sweep {
+    0% { transform: translateX(-60%) scaleX(0.4); }
+    50% { transform: translateX(10%) scaleX(0.7); }
+    100% { transform: translateX(100%) scaleX(0.4); }
+  }
+
+  .nav-btn {
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    transition: background 0.12s ease, opacity 0.12s ease;
+  }
+  .nav-btn:hover:not(:disabled) { background: var(--hover); }
+  .nav-btn.active { background: var(--accent-soft); color: var(--accent); }
+  .nav-btn:disabled { opacity: 0.34; cursor: default; }
+  .nav-btn svg { width: 16px; height: 16px; }
+  .nav-btn.spinning svg { animation: spin 0.8s linear infinite; }
+
+  .omnibox-wrap {
+    flex: 1;
+    height: 34px;
+    margin: 0 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px 0 10px;
+    border-radius: 999px;
+    background: var(--omni-bg);
+    border: 1.5px solid transparent;
+    transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  }
+  .omnibox-wrap:hover { border-color: var(--border); }
+  .omnibox-wrap:focus-within {
+    background: var(--omni-focus);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  .sec-chip {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    flex: 0 0 24px;
+  }
+  .sec-chip.secure { color: var(--secure); }
+  .sec-chip.warn { color: var(--warn); }
+  .sec-chip svg { width: 14px; height: 14px; }
+
+  #omnibox {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 13.5px;
+    user-select: text;
+  }
+  #omnibox::placeholder { color: var(--muted); }
+
+  .omni-action {
+    width: 24px;
+    height: 24px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+  .omni-action:hover { background: var(--hover); color: var(--text); }
+  .omni-action.bookmarked { color: var(--star); }
+  .omni-action svg { width: 15px; height: 15px; }
+  .hidden { display: none !important; }
+
+  /* Right-side compact cluster: GBrowser Shields Pill + Chrome-style Side Panel icons */
+  .right-cluster {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+  .divider-v {
+    width: 1px;
+    height: 18px;
+    background: var(--divider);
+    margin: 0 3px;
+  }
+  .shield-pill {
+    height: 30px;
+    padding: 0 10px 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--omni-bg);
+    color: var(--text);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    transition: background 0.12s ease, border-color 0.12s ease;
+  }
+  .shield-pill:hover { background: var(--hover); }
+  .shield-pill.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+  .shield-pill svg { width: 15px; height: 15px; color: var(--accent-cyan); }
+  .shield-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--secure);
+  }
+  .shield-dot.off { background: var(--muted); }
+  .shield-count {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+
+  .toast {
+    position: fixed;
+    top: 44px;
+    right: 16px;
+    padding: 5px 11px;
+    border-radius: 8px;
+    background: var(--strip-bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 500;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease;
+    z-index: 30;
+  }
+  .toast.show { opacity: 1; }

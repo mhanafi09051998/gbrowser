@@ -1,0 +1,46 @@
+  <div class="wrap">
+    <div class="hero">
+      <svg viewBox="0 0 256 256" width="60" height="60" aria-label="GBrowser">
+        <defs>
+          <linearGradient id="bg" x1="16" y1="16" x2="240" y2="240" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#1e3a8a"/>
+            <stop offset="52%" stop-color="#2563eb"/>
+            <stop offset="100%" stop-color="#06b6d4"/>
+          </linearGradient>
+        </defs>
+        <rect x="12" y="12" width="232" height="232" rx="56" fill="url(#bg)"/>
+        <ellipse cx="128" cy="128" rx="74" ry="28" transform="rotate(-24 128 128)" fill="none" stroke="#ffffff" stroke-opacity="0.24" stroke-width="6"/>
+        <path d="M 180 96 A 64 64 0 1 0 190 140 L 190 128 L 134 128" fill="none" stroke="#ffffff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="186" cy="84" r="10" fill="#67e8f9"/>
+      </svg>
+      <div class="clock" id="clock"></div>
+      <h1 id="greeting">GBrowser</h1>
+      <p class="sub">Fast, lightweight Rust browser with built-in Ad/Tracker Shields &amp; HTTPS-Only mode.</p>
+    </div>
+
+    <form class="search-box" id="search-form">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input id="q" type="text" autofocus autocomplete="off" placeholder="Search Google or enter a website URL..." />
+      <button type="submit">Search</button>
+    </form>
+
+    <div class="dial-grid">
+      <a class="dial" href="https://www.google.com/"><span class="dial-icon" style="background:#2563eb;">G</span><span class="dial-name">Google</span></a>
+      <a class="dial" href="https://www.youtube.com/"><span class="dial-icon" style="background:#dc2626;">Y</span><span class="dial-name">YouTube</span></a>
+      <a class="dial" href="https://github.com/"><span class="dial-icon" style="background:#334155;">GH</span><span class="dial-name">GitHub</span></a>
+      <a class="dial" href="https://www.wikipedia.org/"><span class="dial-icon" style="background:#475569;">W</span><span class="dial-name">Wikipedia</span></a>
+      <a class="dial" href="https://www.reddit.com/"><span class="dial-icon" style="background:#ea580c;">R</span><span class="dial-name">Reddit</span></a>
+      <a class="dial" href="https://mail.google.com/"><span class="dial-icon" style="background:#0284c7;">M</span><span class="dial-name">Gmail</span></a>
+      <a class="dial" href="https://stackoverflow.com/"><span class="dial-icon" style="background:#d97706;">SO</span><span class="dial-name">Stack Overflow</span></a>
+      <a class="dial" href="https://www.rust-lang.org/"><span class="dial-icon" style="background:#b45309;">Rs</span><span class="dial-name">Rust</span></a>
+    </div>
+
+    <div class="shortcuts">
+      <span class="pill">Ctrl+T New Tab</span>
+      <span class="pill">Ctrl+W Close Tab</span>
+      <span class="pill">Ctrl+L Address Bar</span>
+      <span class="pill">Ctrl+D Bookmark</span>
+      <span class="pill">Ctrl+B Bookmarks</span>
+      <span class="pill">Ctrl+H History</span>
+    </div>
+  </div>

@@ -3,6 +3,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn main() {
+    println!("cargo:rerun-if-changed=assets/update_pubkey.txt");
+    // A release build must never ship with the placeholder update key.
+    if env::var("PROFILE").as_deref() == Ok("release") {
+        let key = std::fs::read_to_string("assets/update_pubkey.txt").unwrap_or_default();
+        if key.contains("PLACEHOLDER") {
+            panic!("assets/update_pubkey.txt still contains PLACEHOLDER; set the real minisign public key before a release build");
+        }
+    }
     println!("cargo:rerun-if-changed=assets/gbrowser.rc");
     println!("cargo:rerun-if-changed=assets/gbrowser.ico");
 

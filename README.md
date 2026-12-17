@@ -33,15 +33,16 @@
 ## Preview
 
 <p align="center">
-  <img src="assets/ui-preview.svg" alt="GBrowser v0.2.0 UI Preview" width="100%" />
+  <img src="assets/ui-preview.svg" alt="GBrowser v0.3.0 UI Preview" width="100%" />
 </p>
 
 ## Download for Windows 10 / 11
 
-Grab the ready-to-run Windows x64 binaries from [**GitHub Releases**](https://github.com/mhanafi09051998/gbrowser/releases/latest):
+Grab the ready-to-run Windows x64 and Android builds from [**GitHub Releases**](https://github.com/mhanafi09051998/gbrowser/releases/latest):
 
-- **Standalone Installer (`GBrowser-Setup-0.2.0-x64.exe`, ~0.47 MB):** Guided Windows 10/11 setup wizard (per-user install, no admin password required), Start Menu & Desktop shortcuts, automatic WebView2 check, and clean Windows uninstaller.
-- **Portable Executable (`gbrowser-portable-x64.exe`, ~0.89 MB):** Single standalone `.exe` — run directly without installation.
+- **Standalone Installer (`GBrowser-Setup-0.3.0-x64.exe`, ~1.7 MB):** Guided Windows 10/11 setup wizard (per-user install, no admin password required), Start Menu & Desktop shortcuts, automatic WebView2 check, and clean Windows uninstaller.
+- **Android APK (`GBrowser-0.3.0-android.apk`):** Kotlin + Android WebView build with the same Shields, menu and Google default search (enable "install unknown apps" to sideload).
+- **Portable Executable (`gbrowser-portable-x64.exe`, ~4.4 MB):** Single standalone `.exe` — run directly without installation.
 
 ## Features
 
@@ -53,6 +54,12 @@ Grab the ready-to-run Windows x64 binaries from [**GitHub Releases**](https://gi
   - Automatic tracking query parameter stripping (`utm_*`, `fbclid`, `gclid`, `msclkid`, `mc_eid`, etc.).
   - **HTTPS-Only Mode:** Upgrades public `http://` navigations to `https://` automatically while exempting `localhost` and private LAN addresses.
   - Sends Global Privacy Control (`navigator.globalPrivacyControl = true`) and Do Not Track (`doNotTrack = "1"`).
+- **Chrome-familiar layout:** sculpted tabs, circular nav buttons, pill omnibox, and a **right-hand side panel** (Shields / Bookmarks / History) that never pushes the page down.
+- **Main menu (☰):** New tab/window, **private window**, sidebar, History, Bookmarks, Downloads, Delete browsing data (`Ctrl+Shift+Del`, with confirmation), Zoom + Fullscreen, Print, Find in page, Memory saver, About / Check for updates, Exit.
+- **High-level protection:** Brave's open-source `adblock` engine (EasyList, EasyPrivacy, uBlock filters, Peter Lowe, URLhaus malware, phishing/badware lists, refreshed every 24 h), cosmetic ad hiding, anti-fingerprinting (canvas, audio, WebGL, `navigator.*`), WebView2 Strict Tracking Prevention, third-party cookie blocking, per-site Shields toggle and per-category counters.
+- **Memory saver (default on):** idle background tabs are put to sleep and later discarded; per-tab memory shown in the menu.
+- **Signed auto-update:** checks GitHub Releases once a day, verifies a minisign signature before running the installer.
+- **Google is the default search engine** — no search-engine picker.
 - **Searchable Bookmarks & History:** Instant filter search inside slide-down drawers, persisted locally in `%APPDATA%\gbrowser\browser_state.json`.
 - **Isolated Security Model:** Only the trusted toolbar WebView has a host IPC handler; web pages in content tabs never receive access to host IPC commands.
 
@@ -62,19 +69,20 @@ Grab the ready-to-run Windows x64 binaries from [**GitHub Releases**](https://gi
   <img src="assets/benchmark.svg" alt="GBrowser Benchmark Comparison" width="100%" />
 </p>
 
-| Metric / Capability | GBrowser v0.2.0 | Brave Browser | Mozilla Firefox | Microsoft Edge | Google Chrome |
+| Metric / Capability | GBrowser v0.3.0 | Brave | Firefox | Edge | Chrome |
 | --- | --- | --- | --- | --- | --- |
-| Standalone Offline Installer (Win x64) | **0.47 MB** | ~120 MB | ~65 MB | ~155 MB | ~115 MB |
-| Installed App Footprint on Disk | **0.89 MB** | ~400 MB | ~250 MB | ~450 MB | ~380 MB |
-| Host Shell RAM (Idle New Tab)* | **21.8 MB** | ~180–260 MB | ~190–280 MB | ~160–240 MB | ~180–280 MB |
-| Built-in Ad & Tracker Blocker | Yes (Native) | Yes (Native) | Tracking only | Tracking only | Extension needed |
-| Tracking URL Param Stripper | Yes (`utm_*`, `fbclid`, ...) | Yes | Yes (Strict) | No | No |
-| Built-in HTTPS-Only Mode | Yes | Yes | Yes | Opt-in | Opt-in |
-| Light & Dark Theme Toggle | Yes (1-click) | Yes | Yes | Yes | Yes |
-| Telemetry / Account Sign-in Nag | **None (100% local)** | Minimal / Opt-out | Opt-out | Vendor telemetry | Vendor telemetry |
-| Architecture | Rust (`tao` + `wry`) + Shared OS WebView2 | C++ / Bundled Chromium | C++ & Rust / Gecko | C++ / Bundled Chromium | C++ / Bundled Chromium |
+| Installer size (Win x64)* | **1.7 MB** | ~120 MB | ~65 MB | ~155 MB | ~115 MB |
+| Installed app size on disk* | **4.4 MB** | ~400 MB | ~250 MB | ~450 MB | ~380 MB |
+| Built-in ad & tracker blocker | Yes (adblock engine) | Yes | Tracking only | Tracking only | Extension needed |
+| Anti-fingerprinting | Yes | Yes | Yes (Strict) | Limited | No |
+| Tracking URL param stripper | Yes | Yes | Yes (Strict) | No | No |
+| HTTPS-only mode | Yes | Yes | Yes | Opt-in | Opt-in |
+| Telemetry / sign-in nag | **None** | Minimal | Opt-out | Vendor | Vendor |
+| Engine | Shared OS WebView2 (Chromium) | Bundled Chromium | Gecko | Chromium | Chromium |
 
-> **Methodology & Transparency Note:** GBrowser v0.2.0 measurements (`0.47 MB` NSIS LZMA installer, `0.89 MB` release binary, `21.8 MB` host process working set) were measured directly on Windows 11 x64. GBrowser achieves a sub-1 MB footprint because it reuses the OS-shared Microsoft Edge WebView2 Runtime already present on Windows 10/11 (which runs its own renderer process when rendering web pages), whereas standalone browsers bundle an entire ~250–450 MB copy of Chromium or Gecko.
+\* Other browsers' sizes are approximate public figures and vary by version.
+
+> **About memory (honest note):** GBrowser's own Rust process is small, but web pages are rendered by the Windows **WebView2 (Chromium)** runtime, so total RAM is in the same ballpark as other Chromium browsers: roughly **0.5 GB** with one idle New Tab page (measured on Windows 11, v0.3.0: browser + GPU + 3 renderers + network/storage services) and more with heavy sites such as YouTube/Gmail. GBrowser cannot make Chromium render pages with less memory; instead it reduces it with **Memory saver** (tab sleep/discard), efficiency-mode friendly tabs, and by blocking ad/tracker scripts that would otherwise be loaded.
 
 ## Keyboard Shortcuts
 
@@ -88,6 +96,10 @@ Grab the ready-to-run Windows x64 binaries from [**GitHub Releases**](https://gi
 | `Ctrl+B` | Toggle Bookmarks drawer |
 | `Ctrl+H` | Toggle History drawer |
 | `Alt+Left` / `Alt+Right` | Navigate Back / Forward |
+| `Ctrl+N` / `Ctrl+Shift+N` | New window / New private window |
+| `Ctrl+F` | Find in page |
+| `Ctrl+P` | Print |
+| `Ctrl+Shift+Del` | Delete browsing data |
 | `Esc` | Close open drawer or cancel address bar edit |
 
 ## Architecture
@@ -104,12 +116,15 @@ scripts/
   generate-icons.ps1   Reproducible icon asset generator
   build-installer.ps1  Builds release gbrowser.exe and GBrowser-Setup-x64.exe
 src/
-  main.rs           Window, event loop, tab lifecycle, theme sync, and layout
-  omnibox.rs        URL resolution, DuckDuckGo search, HTTPS-only, param stripping
-  privacy.rs        Curated ad/tracker blocklist and thread-safe privacy engine
-  storage.rs        Local JSON persistence for bookmarks, history, settings, theme
-  ui.rs             Trusted SVG toolbar chrome UI and Speed Dial New Tab page
-  webview_win.rs    Windows WebView2 network request blocking and shortcut hooks
+  main.rs, app.rs, layout.rs, tabs.rs, events.rs   Window, event loop, tabs, layout
+  omnibox.rs        URL resolution, Google search, HTTPS-only, param stripping
+  privacy/          adblock engine, filter lists, cosmetic filtering, anti-fingerprint
+  storage/          Atomic JSON persistence with multi-window merge
+  updater/          GitHub Releases check + minisign-verified installer
+  ui/               Chrome, sidebar, new tab and menu (assets in assets/web/)
+  memory.rs, webview_mem.rs   Memory saver (tab sleep / discard)
+  webview_*.rs, menu_*.rs     WebView2 hooks, shields, menu actions
+android/            Kotlin WebView app (built by .github/workflows/android.yml)
 ```
 
 ## Build from Source
@@ -143,7 +158,7 @@ cargo build --release
 powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
 ```
 
-Outputs `dist\GBrowser-Setup-0.2.0-x64.exe` and `dist\gbrowser-portable-x64.exe`.
+Outputs `dist\GBrowser-Setup-0.3.0-x64.exe` and `dist\gbrowser-portable-x64.exe`.
 
 ## License
 

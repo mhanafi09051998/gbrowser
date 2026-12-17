@@ -1,0 +1,5 @@
+<resources>
+    <color name="brand">#7AA2FF</color>
+    <color name="bar_bg">#1B1F27</color>
+    <color name="omnibox_bg">#2A303B</color>
+</resources>

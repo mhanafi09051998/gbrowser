@@ -1,0 +1,12 @@
+.update-banner {
+  position: fixed; top: 6px; right: 150px; z-index: 50;
+  display: none; align-items: center; gap: 8px;
+  padding: 4px 6px 4px 12px; border-radius: 14px;
+  background: var(--accent, #3b82f6); color: #fff; font-size: 12px;
+}
+.update-banner.show { display: flex; }
+.update-banner button {
+  border: 0; border-radius: 10px; padding: 3px 10px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.22); color: inherit; font: inherit;
+}
+.update-banner button:hover { background: rgba(255, 255, 255, 0.36); }

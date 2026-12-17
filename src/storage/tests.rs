@@ -1,0 +1,116 @@
+use super::*;
+
+fn temp_store_path(name: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("gbrowser_test_{name}_{}.json", std::process::id()))
+}
+
+#[test]
+fn toggles_bookmarks_and_persists() {
+    let path = temp_store_path("bookmarks");
+    let _ = fs::remove_file(&path);
+
+    let mut store = BrowserStore::load_from(path.clone());
+    assert!(store.toggle_bookmark("Rust", "https://www.rust-lang.org/"));
+    assert!(store.is_bookmarked("https://www.rust-lang.org/"));
+
+    let reloaded = BrowserStore::load_from(path.clone());
+    assert!(reloaded.is_bookmarked("https://www.rust-lang.org/"));
+
+    assert!(!store.toggle_bookmark("Rust", "https://www.rust-lang.org/"));
+    assert!(!store.is_bookmarked("https://www.rust-lang.org/"));
+
+    let _ = fs::remove_file(&path);
+}
+
+#[test]
+fn records_deduplicates_and_clears_history() {
+    let path = temp_store_path("history");
+    let _ = fs::remove_file(&path);
+
+    let mut store = BrowserStore::load_from(path.clone());
+    store.record_visit("New Tab", "gbrowser://newtab");
+    assert!(store.state.history.is_empty());
+
+    store.record_visit("Example", "https://example.com/");
+    store.record_visit("Example Updated", "https://example.com/");
+    assert_eq!(store.state.history.len(), 1);
+    assert_eq!(store.state.history[0].title, "Example Updated");
+
+    store.clear_history();
+    assert!(store.state.history.is_empty());
+
+    let _ = fs::remove_file(&path);
+}
+
+#[test]
+fn defaults_and_persists_theme_toggle() {
+    let path = temp_store_path("theme");
+    let _ = fs::remove_file(&path);
+
+    let mut store = BrowserStore::load_from(path.clone());
+    assert_eq!(store.state.theme, "dark");
+    assert!(!store.is_light_theme());
+
+    assert_eq!(store.toggle_theme(), "light");
+    let reloaded = BrowserStore::load_from(path.clone());
+    assert!(reloaded.is_light_theme());
+
+    assert_eq!(store.toggle_theme(), "dark");
+    let _ = fs::remove_file(&path);
+}
+
+fn bm(url: &str, at: u64) -> Bookmark {
+    Bookmark {
+        title: url.into(),
+        url: url.into(),
+        created_at: at,
+    }
+}
+
+#[test]
+fn two_windows_merge_instead_of_overwriting() {
+    let path = temp_store_path("merge");
+    let _ = fs::remove_file(&path);
+    let mut a = BrowserStore::load_from(path.clone());
+    let mut b = BrowserStore::load_from(path.clone());
+    a.toggle_bookmark("A", "https://a.example/");
+    b.toggle_bookmark("B", "https://b.example/");
+    let reloaded = BrowserStore::load_from(path.clone());
+    assert!(reloaded.is_bookmarked("https://a.example/"));
+    assert!(reloaded.is_bookmarked("https://b.example/"));
+    // A removal made here is not resurrected by the merge.
+    b.remove_bookmark("https://a.example/");
+    let reloaded = BrowserStore::load_from(path.clone());
+    assert!(!reloaded.is_bookmarked("https://a.example/"));
+    assert!(reloaded.is_bookmarked("https://b.example/"));
+    let _ = fs::remove_file(&path);
+}
+
+#[test]
+fn merge_keeps_other_windows_history_after_clear() {
+    let base = StoredState::default();
+    let mut ours = base.clone();
+    ours.bookmarks.push(bm("https://x/", 5));
+    let mut disk = base.clone();
+    disk.history.push(HistoryEntry {
+        title: "t".into(),
+        url: "https://y/".into(),
+        visited_at: 9,
+    });
+    let m = merge::merge(&base, &ours, &disk, 500);
+    assert_eq!(m.bookmarks.len(), 1);
+    assert_eq!(m.history.len(), 1);
+}
+
+#[test]
+fn corrupt_file_is_backed_up_not_lost() {
+    let path = temp_store_path("corrupt");
+    let bak = path.with_extension("json.bak");
+    let _ = fs::remove_file(&bak);
+    fs::write(&path, "{ not json").unwrap();
+    let store = BrowserStore::load_from(path.clone());
+    assert!(store.state.bookmarks.is_empty());
+    assert_eq!(fs::read_to_string(&bak).unwrap(), "{ not json");
+    let _ = fs::remove_file(&path);
+    let _ = fs::remove_file(&bak);
+}

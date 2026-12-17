@@ -54,6 +54,10 @@ try {
     throw "Expected installer not found at $setupExe"
   }
 
+  if ($env:GBROWSER_MINISIGN_KEY) {
+    & (Join-Path $PSScriptRoot "sign-release.ps1")
+  }
+
   Write-Output ""
   Write-Output "==> Build artifacts ready:"
   foreach ($f in @($setupExe, $portableExe)) {

@@ -51,17 +51,16 @@ pub fn display_url(raw_url: &str) -> String {
 }
 
 pub fn is_local_or_private_host(host: &str) -> bool {
-    let h = host.trim_matches(|c| c == '[' || c == ']').to_ascii_lowercase();
+    let h = host
+        .trim_matches(|c| c == '[' || c == ']')
+        .to_ascii_lowercase();
     if h == "localhost" || h.ends_with(".localhost") || h.ends_with(".local") {
         return true;
     }
     if let Ok(ip) = h.parse::<IpAddr>() {
         return match ip {
             IpAddr::V4(v4) => {
-                v4.is_loopback()
-                    || v4.is_private()
-                    || v4.is_link_local()
-                    || v4.is_unspecified()
+                v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified()
             }
             IpAddr::V6(v6) => {
                 v6.is_loopback()
@@ -87,10 +86,7 @@ pub fn resolve_input(raw: &str, https_only: bool, strip_trackers: bool) -> Strin
     }
 
     if !trimmed.contains(char::is_whitespace) {
-        let host_part = trimmed
-            .split('/')
-            .next()
-            .unwrap_or(trimmed);
+        let host_part = trimmed.split('/').next().unwrap_or(trimmed);
         let bare_host = if host_part.starts_with('[') {
             host_part
                 .split(']')
@@ -114,7 +110,7 @@ pub fn resolve_input(raw: &str, https_only: bool, strip_trackers: bool) -> Strin
         }
     }
 
-    let mut search = Url::parse("https://duckduckgo.com/").expect("valid static search URL");
+    let mut search = Url::parse("https://www.google.com/search").expect("valid static search URL");
     search.query_pairs_mut().append_pair("q", trimmed);
     search.to_string()
 }
@@ -192,9 +188,7 @@ fn looks_like_domain(host: &str) -> bool {
         !label.is_empty()
             && !label.starts_with('-')
             && !label.ends_with('-')
-            && label
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-')
+            && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
     })
 }
 
@@ -203,9 +197,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn resolves_search_queries_to_duckduckgo() {
+    fn resolves_search_queries_to_google() {
         let out = resolve_input("rust webview2 tutorial", true, true);
-        assert_eq!(out, "https://duckduckgo.com/?q=rust+webview2+tutorial");
+        assert_eq!(
+            out,
+            "https://www.google.com/search?q=rust+webview2+tutorial"
+        );
     }
 
     #[test]

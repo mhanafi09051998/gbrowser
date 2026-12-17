@@ -8,8 +8,8 @@
 
   <rect width="980" height="430" rx="16" fill="#0f1218" stroke="#262c3a" stroke-width="1.5"/>
 
-  <text x="32" y="42" fill="#eef1f7" font-family="Segoe UI, system-ui, sans-serif" font-size="20" font-weight="700">Windows 10/11 Footprint Benchmark — GBrowser v0.2.0 vs Major Browsers</text>
-  <text x="32" y="64" fill="#949db0" font-family="Segoe UI, system-ui, sans-serif" font-size="12.5">Lower is better · GBrowser reuses Windows 10/11 shared WebView2 Runtime instead of bundling a duplicate ~350 MB engine</text>
+  <text x="32" y="42" fill="#eef1f7" font-family="Segoe UI, system-ui, sans-serif" font-size="20" font-weight="700">Windows 10/11 Footprint Benchmark — GBrowser v0.3.0 vs Major Browsers</text>
+  <text x="32" y="64" fill="#949db0" font-family="Segoe UI, system-ui, sans-serif" font-size="12.5">Lower is better · other browsers are approximate public figures · GBrowser reuses Windows 10/11 shared WebView2 Runtime instead of bundling a duplicate ~350 MB engine</text>
 
   <!-- Left Panel: Standalone Installer Size (MB) -->
   <rect x="28" y="86" width="452" height="314" rx="12" fill="#161a23" stroke="#262c3a"/>
@@ -18,9 +18,9 @@
 
   <g font-family="Segoe UI, system-ui, sans-serif" font-size="12.5">
     <!-- GBrowser: 0.47 MB -->
-    <text x="48" y="174" fill="#eef1f7" font-weight="700">GBrowser v0.2.0</text>
+    <text x="48" y="174" fill="#eef1f7" font-weight="700">GBrowser v0.3.0</text>
     <rect x="174" y="159" width="12" height="22" rx="6" fill="url(#gbBar)"/>
-    <text x="196" y="175" fill="#38bdf8" font-weight="700">0.47 MB</text>
+    <text x="196" y="175" fill="#38bdf8" font-weight="700">1.67 MB</text>
 
     <!-- Firefox: ~65 MB -->
     <text x="48" y="222" fill="#cbd5e1">Mozilla Firefox</text>
@@ -50,9 +50,9 @@
 
   <g font-family="Segoe UI, system-ui, sans-serif" font-size="12.5">
     <!-- GBrowser: 0.89 MB -->
-    <text x="520" y="174" fill="#eef1f7" font-weight="700">GBrowser v0.2.0</text>
+    <text x="520" y="174" fill="#eef1f7" font-weight="700">GBrowser v0.3.0</text>
     <rect x="646" y="159" width="12" height="22" rx="6" fill="url(#gbBar)"/>
-    <text x="668" y="175" fill="#38bdf8" font-weight="700">0.89 MB</text>
+    <text x="668" y="175" fill="#38bdf8" font-weight="700">4.42 MB</text>
 
     <!-- Firefox: ~250 MB -->
     <text x="520" y="222" fill="#cbd5e1">Mozilla Firefox</text>

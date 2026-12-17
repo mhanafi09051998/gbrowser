@@ -1,0 +1,122 @@
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+const MAX_INSTALLER: u64 = 300 * 1024 * 1024;
+
+/// A downloaded and verified installer, together with what is needed to re-verify it.
+pub struct Staged {
+    pub path: PathBuf,
+    sig: String,
+    name: String,
+}
+
+fn installer_name(version: &str) -> String {
+    format!("GBrowser-Setup-{version}-x64.exe")
+}
+
+/// 64 bits of OS-seeded randomness (std's `RandomState` keys come from the OS CSPRNG).
+fn random_suffix() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u32(std::process::id());
+    format!("{:016x}", h.finish())
+}
+
+/// Creates a fresh, never-before-existing directory with an unpredictable name.
+fn fresh_dir() -> Result<PathBuf, String> {
+    for _ in 0..8 {
+        let dir = std::env::temp_dir().join(format!("GBrowserUpdate-{}", random_suffix()));
+        match fs::create_dir(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err("could not create a private update directory".into())
+}
+
+/// Rejects anything other than a plain installer path without shell-significant characters.
+fn path_is_safe(path: &Path, name: &str) -> bool {
+    let plain = |c: char| c.is_alphanumeric() || " .-_:\\/()".contains(c);
+    let s = path.to_string_lossy();
+    path.file_name().and_then(|n| n.to_str()) == Some(name)
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+        && s.chars().all(plain)
+        && !s.contains("..")
+}
+
+pub fn download_and_verify(r: &super::github::Release) -> Result<Staged, String> {
+    if !super::github::is_allowed_url(&r.installer_url) || !super::github::is_allowed_url(&r.sig_url)
+    {
+        return Err("download URL is not allowed".into());
+    }
+    let name = installer_name(&r.version);
+    let sig = super::http::get_text(&r.sig_url, 16 * 1024)?;
+    let data = super::http::get_bytes(&r.installer_url, MAX_INSTALLER)?;
+    super::verify::verify(&data, &sig, &name)?;
+    let dir = fresh_dir()?;
+    let path = dir.join(&name);
+    if !path_is_safe(&path, &name) {
+        let _ = fs::remove_dir_all(&dir);
+        return Err("installer path contains unexpected characters".into());
+    }
+    let written = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .and_then(|mut f| f.write_all(&data).and_then(|()| f.sync_all()));
+    if let Err(e) = written {
+        let _ = fs::remove_dir_all(&dir);
+        return Err(e.to_string());
+    }
+    Ok(Staged { path, sig, name })
+}
+
+/// Re-reads the file from disk and verifies it again right before it is executed.
+#[cfg(windows)]
+pub fn run_and_relaunch(staged: &Staged) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    if !path_is_safe(&staged.path, &staged.name) {
+        return Err("installer path contains unexpected characters".into());
+    }
+    let data = fs::read(&staged.path).map_err(|e| e.to_string())?;
+    super::verify::verify(&data, &staged.sig, &staged.name)?;
+    // The installer relaunches the app itself in silent mode (see installer/gbrowser.nsi),
+    // so no shell is needed to chain commands.
+    std::process::Command::new(&staged.path)
+        .arg("/S")
+        .creation_flags(0x0800_0000 | 0x0000_0008) // CREATE_NO_WINDOW | DETACHED_PROCESS
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(not(windows))]
+pub fn run_and_relaunch(_staged: &Staged) -> Result<(), String> {
+    Err("updates are only supported on Windows".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fresh_dirs_are_unique_and_new() {
+        let a = fresh_dir().unwrap();
+        let b = fresh_dir().unwrap();
+        assert_ne!(a, b);
+        let _ = fs::remove_dir_all(a);
+        let _ = fs::remove_dir_all(b);
+    }
+
+    #[test]
+    fn unusual_paths_are_rejected() {
+        let n = "GBrowser-Setup-1.0.0-x64.exe";
+        assert!(path_is_safe(&Path::new("C:\\Users\\a b\\Temp\\X").join(n), n));
+        assert!(!path_is_safe(&Path::new("C:\\a&b").join(n), n));
+        assert!(!path_is_safe(&Path::new("C:\\a\"b").join(n), n));
+        assert!(!path_is_safe(&Path::new("C:\\a\\..\\b").join(n), n));
+        assert!(!path_is_safe(Path::new("C:\\a\\other.exe"), n));
+    }
+}

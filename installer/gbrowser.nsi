@@ -4,7 +4,7 @@ Unicode True
 !include "FileFunc.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "0.2.0"
+  !define APP_VERSION "0.3.0"
 !endif
 
 !define APP_NAME "GBrowser"
@@ -68,6 +68,13 @@ Function EnsureWebView2
     ExecWait '"$TEMP\MicrosoftEdgeWebview2Setup.exe" /silent /install'
     Delete "$TEMP\MicrosoftEdgeWebview2Setup.exe"
   ${EndIf}
+FunctionEnd
+
+; Silent installs are launched by the in-app updater: relaunch the app ourselves,
+; so the updater does not need a shell to chain commands.
+Function .onInstSuccess
+  IfSilent 0 +2
+    Exec '"$INSTDIR\${APP_EXE}"'
 FunctionEnd
 
 Section "GBrowser" SecMain

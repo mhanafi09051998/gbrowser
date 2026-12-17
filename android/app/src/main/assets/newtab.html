@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New tab</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+         justify-content: center; font-family: sans-serif; background: #f6f8fc; color: #1b1f27; }
+  h1 { font-size: 28px; margin: 0 0 24px; font-weight: 600; }
+  h1 span { color: #2563eb; }
+  form { width: 88%; max-width: 520px; }
+  input { width: 100%; box-sizing: border-box; padding: 14px 20px; font-size: 16px; border-radius: 28px;
+          border: 1px solid #c5cedd; background: #fff; color: inherit; outline: none; }
+  input:focus { border-color: #2563eb; }
+  p { margin-top: 20px; font-size: 13px; opacity: .7; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #14171d; color: #e6e9ef; }
+    input { background: #1f242d; border-color: #343b48; }
+  }
+</style>
+</head>
+<body>
+  <h1><span>G</span>Browser</h1>
+  <form action="https://www.google.com/search" method="get">
+    <input type="search" name="q" placeholder="Search Google or type a URL" autocomplete="off">
+  </form>
+  <p>Shields are on: trackers, ads and malware are blocked.</p>
+</body>
+</html>

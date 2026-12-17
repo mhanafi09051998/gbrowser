@@ -4,7 +4,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod merge;
+
 const MAX_HISTORY_ENTRIES: usize = 500;
+
+fn default_true() -> bool {
+    true
+}
 
 fn default_theme() -> String {
     "dark".to_string()
@@ -46,6 +52,8 @@ pub struct StoredState {
     pub privacy: PrivacySettings,
     #[serde(default = "default_theme")]
     pub theme: String,
+    #[serde(default = "default_true")]
+    pub memory_saver: bool,
 }
 
 impl Default for StoredState {
@@ -55,6 +63,7 @@ impl Default for StoredState {
             history: Vec::new(),
             privacy: PrivacySettings::default(),
             theme: default_theme(),
+            memory_saver: true,
         }
     }
 }
@@ -62,6 +71,8 @@ impl Default for StoredState {
 pub struct BrowserStore {
     path: PathBuf,
     pub state: StoredState,
+    /// What this process last read from or wrote to disk; the base for merging.
+    baseline: StoredState,
 }
 
 impl BrowserStore {
@@ -72,19 +83,34 @@ impl BrowserStore {
     }
 
     pub fn load_from(path: PathBuf) -> Self {
-        let state = fs::read_to_string(&path)
-            .ok()
-            .and_then(|raw| serde_json::from_str::<StoredState>(&raw).ok())
-            .unwrap_or_default();
-        Self { path, state }
+        let state = read_state(&path).unwrap_or_default();
+        Self {
+            path,
+            baseline: state.clone(),
+            state,
+        }
     }
 
-    pub fn save(&self) {
+    /// Merges with whatever other windows wrote since we loaded, then writes atomically.
+    pub fn save(&mut self) {
         if let Some(parent) = self.path.parent() {
             let _ = fs::create_dir_all(parent);
         }
-        if let Ok(json) = serde_json::to_string_pretty(&self.state) {
-            let _ = fs::write(&self.path, json);
+        let merged = match read_state(&self.path) {
+            Some(disk) => merge::merge(&self.baseline, &self.state, &disk, MAX_HISTORY_ENTRIES),
+            None => self.state.clone(),
+        };
+        let Ok(json) = serde_json::to_string_pretty(&merged) else {
+            return;
+        };
+        let tmp = self
+            .path
+            .with_extension(format!("json.{}.tmp", std::process::id()));
+        if fs::write(&tmp, json).is_ok() && fs::rename(&tmp, &self.path).is_ok() {
+            self.baseline = merged.clone();
+            self.state = merged;
+        } else {
+            let _ = fs::remove_file(&tmp);
         }
     }
 
@@ -182,6 +208,19 @@ impl BrowserStore {
     }
 }
 
+/// Reads the state file. A missing file is normal (`None`); a corrupt one is kept as `.bak`
+/// so the user's data is not silently overwritten by defaults.
+fn read_state(path: &Path) -> Option<StoredState> {
+    let raw = fs::read_to_string(path).ok()?;
+    match serde_json::from_str::<StoredState>(&raw) {
+        Ok(state) => Some(state),
+        Err(_) => {
+            let _ = fs::copy(path, path.with_extension("json.bak"));
+            None
+        }
+    }
+}
+
 pub fn webview_data_dir() -> PathBuf {
     let base = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
     let dir = base.join("gbrowser").join("webview_data");
@@ -197,68 +236,4 @@ fn unix_now() -> u64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn temp_store_path(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!(
-            "gbrowser_test_{name}_{}.json",
-            std::process::id()
-        ))
-    }
-
-    #[test]
-    fn toggles_bookmarks_and_persists() {
-        let path = temp_store_path("bookmarks");
-        let _ = fs::remove_file(&path);
-
-        let mut store = BrowserStore::load_from(path.clone());
-        assert!(store.toggle_bookmark("Rust", "https://www.rust-lang.org/"));
-        assert!(store.is_bookmarked("https://www.rust-lang.org/"));
-
-        let reloaded = BrowserStore::load_from(path.clone());
-        assert!(reloaded.is_bookmarked("https://www.rust-lang.org/"));
-
-        assert!(!store.toggle_bookmark("Rust", "https://www.rust-lang.org/"));
-        assert!(!store.is_bookmarked("https://www.rust-lang.org/"));
-
-        let _ = fs::remove_file(&path);
-    }
-
-    #[test]
-    fn records_deduplicates_and_clears_history() {
-        let path = temp_store_path("history");
-        let _ = fs::remove_file(&path);
-
-        let mut store = BrowserStore::load_from(path.clone());
-        store.record_visit("New Tab", "gbrowser://newtab");
-        assert!(store.state.history.is_empty());
-
-        store.record_visit("Example", "https://example.com/");
-        store.record_visit("Example Updated", "https://example.com/");
-        assert_eq!(store.state.history.len(), 1);
-        assert_eq!(store.state.history[0].title, "Example Updated");
-
-        store.clear_history();
-        assert!(store.state.history.is_empty());
-
-        let _ = fs::remove_file(&path);
-    }
-
-    #[test]
-    fn defaults_and_persists_theme_toggle() {
-        let path = temp_store_path("theme");
-        let _ = fs::remove_file(&path);
-
-        let mut store = BrowserStore::load_from(path.clone());
-        assert_eq!(store.state.theme, "dark");
-        assert!(!store.is_light_theme());
-
-        assert_eq!(store.toggle_theme(), "light");
-        let reloaded = BrowserStore::load_from(path.clone());
-        assert!(reloaded.is_light_theme());
-
-        assert_eq!(store.toggle_theme(), "dark");
-        let _ = fs::remove_file(&path);
-    }
-}
+mod tests;
