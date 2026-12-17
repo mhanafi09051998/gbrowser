@@ -9,7 +9,7 @@ pub use lists::list_status;
 use engine::Engines;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use url::Url;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Category {
@@ -27,10 +27,15 @@ pub struct ShieldCounts {
     pub cookies: u64,
 }
 
+const UPDATE_DELAY: std::time::Duration = std::time::Duration::from_secs(45);
+
 pub struct PrivacyEngine {
     block_ads_trackers: AtomicBool,
     https_only: AtomicBool,
     engines: RwLock<Arc<Engines>>,
+    /// The cached lists are parsed on first use, not at startup (about 40 MB of heap).
+    loaded: AtomicBool,
+    load_lock: Mutex<()>,
     ads: AtomicU64,
     trackers: AtomicU64,
     fingerprint: AtomicU64,
@@ -56,6 +61,8 @@ impl PrivacyEngine {
             block_ads_trackers: AtomicBool::new(block_ads_trackers),
             https_only: AtomicBool::new(https_only),
             engines: RwLock::new(Arc::new(Engines::fallback())),
+            loaded: AtomicBool::new(cfg!(test)),
+            load_lock: Mutex::new(()),
             ads: AtomicU64::new(0),
             trackers: AtomicU64::new(0),
             fingerprint: AtomicU64::new(0),
@@ -76,14 +83,8 @@ impl PrivacyEngine {
     }
 
     fn update_loop(&self, dir: std::path::PathBuf) {
-        let reload = |this: &Self| {
-            if let Some(engines) = Engines::from_cache(&dir) {
-                if let Ok(mut slot) = this.engines.write() {
-                    *slot = Arc::new(engines);
-                }
-            }
-        };
-        reload(self);
+        // Nothing here is needed to render the home page: wait before touching the network.
+        std::thread::sleep(UPDATE_DELAY);
         loop {
             let mut changed = false;
             for spec in lists::LISTS {
@@ -91,10 +92,46 @@ impl PrivacyEngine {
                     changed = true;
                 }
             }
-            if changed {
-                reload(self);
+            // Fresh lists only need parsing if something already uses the engines.
+            if changed && self.loaded.load(Ordering::Acquire) {
+                self.reload();
             }
             std::thread::sleep(std::time::Duration::from_secs(60 * 60));
+        }
+    }
+
+    /// Parses the cached lists once; later calls return immediately. A request that arrives
+    /// while another thread is parsing waits for it, so no page is ever checked against the
+    /// small fallback set by mistake.
+    pub fn ensure_loaded(&self) {
+        if self.loaded.load(Ordering::Acquire) {
+            return;
+        }
+        let _guard = self.load_lock.lock().unwrap_or_else(|p| p.into_inner());
+        if !self.loaded.load(Ordering::Acquire) {
+            self.reload_locked();
+            self.loaded.store(true, Ordering::Release);
+        }
+    }
+
+    fn reload(&self) {
+        let _guard = self.load_lock.lock().unwrap_or_else(|p| p.into_inner());
+        self.reload_locked();
+    }
+
+    fn reload_locked(&self) {
+        if let Some(engines) = Engines::from_cache(&lists::filters_dir()) {
+            if let Ok(mut slot) = self.engines.write() {
+                *slot = Arc::new(engines);
+            }
+        }
+    }
+
+    /// Starts parsing in the background so it overlaps with the first navigation.
+    pub fn preload(self: &Arc<Self>) {
+        if !self.loaded.load(Ordering::Acquire) {
+            let this = Arc::clone(self);
+            std::thread::spawn(move || this.ensure_loaded());
         }
     }
 
@@ -163,6 +200,7 @@ impl PrivacyEngine {
     }
 
     fn current(&self) -> Arc<Engines> {
+        self.ensure_loaded();
         self.engines
             .read()
             .map(|e| Arc::clone(&e))
@@ -226,74 +264,4 @@ impl PrivacyEngine {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn blocks_exact_and_subdomain_trackers() {
-        let engine = PrivacyEngine::new(true, true);
-        assert!(engine.should_block_url("https://doubleclick.net/pixel"));
-        assert!(engine.should_block_url("https://stats.g.doubleclick.net/r/collect"));
-        assert!(engine.should_block_url("https://www.google-analytics.com/g/collect"));
-        assert!(engine
-            .check_request("https://cdn.example.org/scripts/fbevents.js", "https://example.org/", "script")
-            .is_some());
-    }
-
-    #[test]
-    fn allows_safe_domains_and_non_matching_suffixes() {
-        let engine = PrivacyEngine::new(true, true);
-        assert!(!engine.should_block_url("https://www.rust-lang.org/"));
-        assert!(!engine.should_block_url("https://mygoogle-analytics.com/"));
-        assert!(!engine.should_block_url("http://gbrowser.localhost/newtab"));
-    }
-
-    #[test]
-    fn respects_toggle_and_increments_counter() {
-        let engine = PrivacyEngine::new(true, true);
-        assert!(engine.check_and_record_block("https://ads.doubleclick.net/x"));
-        assert_eq!(engine.blocked_count(), 1);
-
-        engine.set_block_ads_trackers(false);
-        assert!(!engine.check_and_record_block("https://ads.doubleclick.net/x"));
-        assert_eq!(engine.blocked_count(), 1);
-    }
-
-    #[test]
-    fn counts_by_category() {
-        let engine = PrivacyEngine::new(true, true);
-        let page = "https://news.example.com/";
-        assert_eq!(
-            engine.check_request("https://ads.doubleclick.net/x.js", page, "script"),
-            Some(Category::Ads)
-        );
-        assert_eq!(
-            engine.check_request("https://www.google-analytics.com/ga.js", page, "script"),
-            Some(Category::Trackers)
-        );
-        let c = engine.counts();
-        assert_eq!((c.ads, c.trackers, c.malware), (1, 1, 0));
-    }
-
-    #[test]
-    fn per_site_exception_disables_blocking() {
-        let engine = PrivacyEngine::new(true, true);
-        let page = "https://news.example.com/";
-        engine
-            .allowed_sites
-            .write()
-            .unwrap()
-            .insert("news.example.com".to_string());
-        assert!(engine.site_allowed(page));
-        assert!(engine
-            .check_request("https://ads.doubleclick.net/x.js", page, "script")
-            .is_none());
-        assert!(engine.cosmetic_script(page).is_none());
-    }
-
-    #[test]
-    fn detects_third_party() {
-        assert!(engine::is_third_party("https://cdn.tracker.net/a.js", "https://site.com/"));
-        assert!(!engine::is_third_party("https://static.site.com/a.js", "https://www.site.com/"));
-    }
-}
+mod tests;

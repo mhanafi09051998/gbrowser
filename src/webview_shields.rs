@@ -44,10 +44,33 @@ pub fn attach_shields(
 ) {
     let core = webview.webview();
     let env = webview.environment();
+    privacy.preload();
     unsafe {
         set_strict_tracking_prevention(&core);
+        let _on = set_reputation_checking(&core);
+        #[cfg(debug_assertions)]
+        crate::testhook::log(&format!("reputation_checking {_on}"));
         attach_request_filter(&core, env, Arc::clone(&privacy), proxy);
         attach_cosmetic(&core, privacy);
+    }
+}
+
+/// Turns SmartScreen reputation checking on explicitly and reads it back.
+/// Returns whether the setting is confirmed on (false when the runtime is too
+/// old to expose `ICoreWebView2Settings8`).
+pub(crate) unsafe fn set_reputation_checking(core: &ICoreWebView2) -> bool {
+    unsafe {
+        let Ok(settings) = core.Settings() else {
+            return false;
+        };
+        let Ok(s8) = settings.cast::<ICoreWebView2Settings8>() else {
+            return false;
+        };
+        if s8.SetIsReputationCheckingRequired(true).is_err() {
+            return false;
+        }
+        let mut on = windows_core::BOOL(0);
+        s8.IsReputationCheckingRequired(&mut on).is_ok() && on.as_bool()
     }
 }
 

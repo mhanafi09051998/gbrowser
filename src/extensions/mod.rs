@@ -20,7 +20,7 @@ pub struct ExtInfo {
 }
 
 fn base() -> PathBuf {
-    dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("gbrowser")
+    crate::storage::roots::data_local().join("gbrowser")
 }
 
 pub fn root() -> PathBuf {
@@ -114,6 +114,10 @@ fn validate(dir: &Path) -> Result<ExtInfo, String> {
 
 #[cfg(windows)]
 fn confirm(info: &ExtInfo, perms: &[String]) -> bool {
+    // Automated checks must not raise a desktop dialog (debug builds only).
+    if cfg!(debug_assertions) && std::env::var_os("GB_TEST_AUTO_CONFIRM").is_some() {
+        return true;
+    }
     use windows::core::PCWSTR;
     use windows::Win32::UI::WindowsAndMessaging::*;
     let shown: Vec<&str> = perms.iter().take(14).map(String::as_str).collect();

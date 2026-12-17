@@ -114,3 +114,48 @@ fn delete_vault_removes_everything_and_secret_wipes() {
     let raw = unsafe { std::slice::from_raw_parts(p, cap) };
     assert!(raw.iter().all(|b| *b == 0));
 }
+
+#[test]
+fn edit_and_delete_survive_a_restart() {
+    let mut m = mgr("editdel");
+    let pin = Secret::new("482915");
+    m.create(&pin, &pin).unwrap();
+    let id = m.save_entry(entry("https://a.com", "u"), 1).unwrap();
+    let other = m.save_entry(entry("https://b.com", "v"), 2).unwrap();
+    // Edit by id: new username and password, same entry.
+    let mut e = m.entry(&id).unwrap().clone();
+    e.username = "renamed".into();
+    e.password = Secret::new("new-pw");
+    assert_eq!(m.save_entry(e, 5).unwrap(), id);
+    assert_eq!(m.entries().len(), 2);
+    m.delete_entry(&other).unwrap();
+
+    let mut m2 = VaultManager::with_params(m.paths.clone(), TEST, TEST);
+    m2.unlock_pin(&pin, 100).unwrap();
+    assert_eq!(m2.entries().len(), 1);
+    let kept = m2.entry(&id).unwrap();
+    assert_eq!((kept.username.as_str(), kept.password.expose()), ("renamed", "new-pw"));
+    assert!(m2.entry(&other).is_none());
+    cleanup(&m);
+}
+
+#[test]
+fn export_import_round_trip_into_a_fresh_vault() {
+    let mut a = mgr("rt-a");
+    let pin = Secret::new("482915");
+    a.create(&pin, &pin).unwrap();
+    a.save_entry(entry("https://a.com", "u1"), 1).unwrap();
+    a.save_entry(entry("https://b.com", "u2"), 2).unwrap();
+    let pass = Secret::new("export passphrase");
+    let path = a.export_to(&a.paths.dir.clone(), &pass, 3).unwrap();
+
+    let mut b = mgr("rt-b");
+    b.create(&pin, &pin).unwrap();
+    assert_eq!(b.import_from(&path, &pass, 4).unwrap(), 2);
+    let mut users: Vec<_> = b.entries().iter().map(|e| (e.origin.clone(), e.username.clone(), e.password.expose().to_string())).collect();
+    users.sort();
+    assert_eq!(users[0], ("https://a.com".into(), "u1".into(), "pw-x".into()));
+    assert_eq!(users[1].1, "u2");
+    cleanup(&a);
+    cleanup(&b);
+}

@@ -43,6 +43,8 @@ pub enum AppEvent {
     HelloAvail(bool),
     HelloResult(bool),
     CookieCount { url: String, count: u32 },
+    /// Re-reads the active page's cookie count (after a delete).
+    CookieRecount,
 }
 
 impl BrowserApp {
@@ -184,6 +186,8 @@ impl BrowserApp {
     }
 
     pub(crate) fn handle_user_event(&mut self, user_event: AppEvent) {
+        #[cfg(debug_assertions)]
+        crate::testhook::observe(&user_event);
         match user_event {
             AppEvent::MemoryTick => self.memory_tick(),
             AppEvent::ThemeCheck { id } => self.theme_check(id),
@@ -284,6 +288,7 @@ impl BrowserApp {
                 self.cookie_count = Some((url, count));
                 self.sync_ui();
             }
+            AppEvent::CookieRecount => self.refresh_cookie_count(),
             AppEvent::HelloAvail(ok) => self.vsess.hello_available = ok,
             AppEvent::HelloResult(ok) => self.hello_finished(ok),
         }

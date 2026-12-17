@@ -79,6 +79,8 @@ impl BrowserApp {
         let new_win_proxy = self.proxy.clone();
         let nav_privacy = Arc::clone(&self.privacy);
 
+        // The first navigation fires inside `build`: start parsing the filter lists before it.
+        self.privacy.preload();
         let bounds = self.content_bounds();
         let builder = WebViewBuilder::new_with_web_context(&mut self.web_context)
             .with_bounds(bounds)

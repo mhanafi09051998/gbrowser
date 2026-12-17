@@ -20,7 +20,7 @@ impl Default for UpdateSettings {
 }
 
 fn path() -> PathBuf {
-    let base = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
+    let base = crate::storage::roots::data_local();
     base.join("gbrowser").join("updater.json")
 }
 

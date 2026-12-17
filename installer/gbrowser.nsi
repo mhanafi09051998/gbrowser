@@ -4,7 +4,7 @@ Unicode True
 !include "FileFunc.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "0.5.1"
+  !define APP_VERSION "0.5.2"
 !endif
 
 !define APP_NAME "GBrowser"

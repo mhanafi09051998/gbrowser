@@ -150,7 +150,7 @@ pub fn fallback_rules(category: Category) -> String {
 }
 
 pub fn filters_dir() -> PathBuf {
-    let base = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
+    let base = crate::storage::roots::data_local();
     base.join("GBrowser").join("filters")
 }
 

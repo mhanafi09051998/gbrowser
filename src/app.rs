@@ -95,6 +95,8 @@ impl BrowserApp {
         };
 
         memory::spawn_ticker(app.proxy.clone());
+        #[cfg(debug_assertions)]
+        crate::testhook::start(app.proxy.clone());
         app.create_tab(omnibox::newtab_internal_url().to_string())?;
         crate::updater::spawn_startup_check(app.proxy.clone());
         if !app.private {

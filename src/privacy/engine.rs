@@ -103,3 +103,15 @@ pub fn is_third_party(url: &str, source: &str) -> bool {
         .map(|r| r.is_third_party)
         .unwrap_or(false)
 }
+
+#[cfg(test)]
+mod tests {
+    /// Timing probe for the real cached lists: cargo test --release parse_time -- --ignored --nocapture
+    #[test]
+    #[ignore = "reads the real filter cache"]
+    fn parse_time() {
+        let t = std::time::Instant::now();
+        let e = super::Engines::from_cache(&super::lists::filters_dir());
+        println!("parsed={} in {:?}", e.is_some(), t.elapsed());
+    }
+}

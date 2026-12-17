@@ -48,13 +48,32 @@ pub fn configure<'a>(builder: WebViewBuilder<'a>, _args: &str, private: bool) ->
 }
 
 pub fn spawn_ticker(proxy: Proxy) {
-    std::thread::spawn(move || loop {
-        std::thread::sleep(TICK);
-        if proxy.send_event(AppEvent::MemoryTick).is_err() {
-            break;
+    std::thread::spawn(move || {
+        // Startup allocations (fonts, glyph atlas, GL init) are cold once the window is up.
+        std::thread::sleep(Duration::from_secs(6));
+        trim_working_set();
+        loop {
+            std::thread::sleep(TICK);
+            trim_working_set();
+            if proxy.send_event(AppEvent::MemoryTick).is_err() {
+                break;
+            }
         }
     });
 }
+
+/// Hands idle pages back to the OS; they fault in again on demand.
+#[cfg(windows)]
+pub fn trim_working_set() {
+    use windows::Win32::System::Threading::SetProcessWorkingSetSize;
+    use windows::Win32::System::Threading::GetCurrentProcess;
+    unsafe {
+        let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+    }
+}
+
+#[cfg(not(windows))]
+pub fn trim_working_set() {}
 
 #[cfg(windows)]
 pub fn low_system_memory() -> bool {

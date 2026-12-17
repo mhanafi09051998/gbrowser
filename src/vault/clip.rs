@@ -66,6 +66,27 @@ pub fn clear_if_unchanged(seq: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::System::DataExchange::{
+        CountClipboardFormats, GetClipboardData, IsClipboardFormatAvailable,
+    };
+
+    fn fmt(name: windows::core::PCWSTR) -> u32 {
+        unsafe { RegisterClipboardFormatW(name) }
+    }
+
+    /// Reads a 4-byte DWORD format back from the open clipboard.
+    unsafe fn dword(format: u32) -> Option<u32> {
+        unsafe {
+            let h = GetClipboardData(format).ok()?;
+            let p = GlobalLock(HGLOBAL(h.0)).cast::<u8>();
+            if p.is_null() {
+                return None;
+            }
+            let v = u32::from_le_bytes([*p, *p.add(1), *p.add(2), *p.add(3)]);
+            let _ = GlobalUnlock(HGLOBAL(h.0));
+            Some(v)
+        }
+    }
 
     /// Touches the real clipboard, so it is opt-in: cargo test clipboard_round -- --ignored
     #[test]
@@ -75,5 +96,28 @@ mod tests {
         let mine = copy_sensitive("other").expect("copy2");
         assert!(!clear_if_unchanged(seq), "stale sequence must not clear");
         assert!(clear_if_unchanged(mine));
+    }
+
+    /// Touches the real clipboard: the copy carries the history/cloud opt-out formats and the
+    /// timed clear empties it.
+    #[test]
+    #[ignore = "uses the real clipboard"]
+    fn clipboard_copy_is_excluded_from_history_and_clears() {
+        let seq = copy_sensitive("test-value-456").expect("copy");
+        unsafe {
+            assert!(IsClipboardFormatAvailable(CF_UNICODETEXT).is_ok());
+            let history = fmt(w!("CanIncludeInClipboardHistory"));
+            let cloud = fmt(w!("CanUploadToCloudClipboard"));
+            let monitor = fmt(w!("ExcludeClipboardContentFromMonitorProcessing"));
+            for f in [history, cloud, monitor] {
+                assert!(IsClipboardFormatAvailable(f).is_ok());
+            }
+            OpenClipboard(None).expect("open");
+            let (h, c, m) = (dword(history), dword(cloud), dword(monitor));
+            let _ = CloseClipboard();
+            assert_eq!((h, c, m), (Some(0), Some(0), Some(1)));
+        }
+        assert!(clear_if_unchanged(seq));
+        assert_eq!(unsafe { CountClipboardFormats() }, 0, "clipboard must be empty after the clear");
     }
 }

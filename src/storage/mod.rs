@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub mod roots;
 mod merge;
 
 const MAX_HISTORY_ENTRIES: usize = 500;
@@ -85,7 +86,7 @@ pub struct BrowserStore {
 
 impl BrowserStore {
     pub fn load_default() -> Self {
-        let base = dirs::config_dir().unwrap_or_else(std::env::temp_dir);
+        let base = crate::storage::roots::config();
         let path = base.join("gbrowser").join("browser_state.json");
         Self::load_from(path)
     }
@@ -230,7 +231,7 @@ fn read_state(path: &Path) -> Option<StoredState> {
 }
 
 pub fn webview_data_dir() -> PathBuf {
-    let base = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
+    let base = crate::storage::roots::data_local();
     let dir = base.join("gbrowser").join("webview_data");
     let _ = fs::create_dir_all(&dir);
     dir

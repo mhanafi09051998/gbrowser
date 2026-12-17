@@ -12,12 +12,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "Muhammad Hanafi"
       VALUE "FileDescription", "GBrowser - Lightweight Privacy Web Browser"
-      VALUE "FileVersion", "0.5.1"
+      VALUE "FileVersion", "0.5.2"
       VALUE "InternalName", "gbrowser"
       VALUE "LegalCopyright", "Copyright (c) 2026 Muhammad Hanafi (MIT)"
       VALUE "OriginalFilename", "gbrowser.exe"
       VALUE "ProductName", "GBrowser"
-      VALUE "ProductVersion", "0.5.1"
+      VALUE "ProductVersion", "0.5.2"
     END
   END
   BLOCK "VarFileInfo"

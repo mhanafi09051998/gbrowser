@@ -33,14 +33,14 @@
 ## Preview
 
 <p align="center">
-  <img src="assets/preview.png" alt="GBrowser v0.5.1 home page" width="100%" />
+  <img src="assets/preview.png" alt="GBrowser v0.5.2 home page" width="100%" />
 </p>
 
 ## Download for Windows 10 / 11
 
 Grab the ready-to-run Windows x64 binaries from [**GitHub Releases**](https://github.com/mhanafi09051998/gbrowser/releases/latest):
 
-- **Standalone Installer (`GBrowser-Setup-0.5.1-x64.exe`, ~1.7 MB):** Guided Windows 10/11 setup wizard (per-user install, no admin password required), Start Menu & Desktop shortcuts, automatic WebView2 check, and clean Windows uninstaller.
+- **Standalone Installer (`GBrowser-Setup-0.5.2-x64.exe`, ~1.7 MB):** Guided Windows 10/11 setup wizard (per-user install, no admin password required), Start Menu & Desktop shortcuts, automatic WebView2 check, and clean Windows uninstaller.
 - **Portable Executable (`gbrowser-portable-x64.exe`, ~4.4 MB):** Single standalone `.exe` — run directly without installation.
 
 ## Android
@@ -178,7 +178,7 @@ cargo build --release
 powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
 ```
 
-Outputs `dist\GBrowser-Setup-0.5.1-x64.exe` and `dist\gbrowser-portable-x64.exe`.
+Outputs `dist\GBrowser-Setup-0.5.2-x64.exe` and `dist\gbrowser-portable-x64.exe`.
 
 ## License
 

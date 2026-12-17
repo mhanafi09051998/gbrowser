@@ -14,7 +14,7 @@ pub struct Paths {
 
 impl Paths {
     pub fn default_dir() -> Paths {
-        Paths { dir: dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("gbrowser") }
+        Paths { dir: crate::storage::roots::data_local().join("gbrowser") }
     }
     pub fn vault(&self) -> PathBuf { self.dir.join("vault.bin") }
     pub fn backup(&self) -> PathBuf { self.dir.join("vault.bin.bak") }

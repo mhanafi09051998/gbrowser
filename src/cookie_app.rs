@@ -21,7 +21,13 @@ impl BrowserApp {
                 let text = if ok { "Cookies deleted" } else { "Open a web page first, then try again" };
                 self.toast = Some(Toast { text: text.into(), at: Instant::now() });
                 self.cookie_count = None;
-                self.refresh_cookie_count();
+                // WebView2 applies the delete asynchronously, so an immediate count would still
+                // see the old cookies. Ask again shortly after.
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(400));
+                    let _ = proxy.send_event(crate::AppEvent::CookieRecount);
+                });
             }
             _ => {}
         }

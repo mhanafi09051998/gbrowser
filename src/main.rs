@@ -19,6 +19,8 @@ mod private_profile;
 mod shell;
 mod storage;
 mod tabs;
+#[cfg(debug_assertions)]
+mod testhook;
 mod theme_sync;
 mod ui;
 mod ui_sync;
