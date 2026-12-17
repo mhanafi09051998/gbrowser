@@ -11,6 +11,9 @@ pub fn handle(ctx: &Context, snap: &UiSnapshot, st: &mut UiState, cmds: &mut Vec
         if i.consume_key(cs, Key::E) {
             cmds.push(UiCommand::TogglePanel { panel: "extensions".into() });
         }
+        if i.consume_key(cs, Key::V) {
+            cmds.push(UiCommand::TogglePanel { panel: "vault".into() });
+        }
         if i.consume_key(cs, Key::N) {
             cmds.push(UiCommand::NewPrivateWindow);
         }

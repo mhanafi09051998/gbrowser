@@ -62,6 +62,7 @@ impl eframe::App for ShellApp {
         while let Ok(ev) = self.rx.try_recv() {
             self.app.handle_user_event(ev);
         }
+        self.app.vault_tick(&ctx);
         self.app.flush_blocked_if_due();
         if let Some(deadline) = self.app.blocked_wakeup() {
             ctx.request_repaint_after(deadline.saturating_duration_since(Instant::now()));

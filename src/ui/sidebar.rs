@@ -8,11 +8,12 @@ use eframe::egui::{
     StrokeKind, Ui, Vec2,
 };
 
-const TABS: [(&str, &str); 4] = [
+const TABS: [(&str, &str); 5] = [
     ("Shields", "shields"),
     ("Bookmarks", "bookmarks"),
     ("History", "history"),
     ("Add-ons", "extensions"),
+    ("Vault", "vault"),
 ];
 
 pub fn show(
@@ -38,6 +39,7 @@ pub fn show(
                             "shields" => shields::show(ui, snap, p, cmds),
                             "bookmarks" => sidebar_lists::bookmarks(ui, snap, st, p, cmds),
                             "history" => sidebar_lists::history(ui, snap, st, p, cmds),
+                            "vault" => super::vault::show(ui, snap, st, p, cmds),
                             _ => addons::show(ui, snap, st, p, cmds),
                         }
                     });
@@ -49,12 +51,13 @@ fn header(ui: &mut Ui, p: &Palette, panel: &str, width: f32, cmds: &mut Vec<UiCo
     let origin = ui.max_rect().min;
     let bar = Rect::from_min_size(origin, Vec2::new(width, 49.0));
     ui.painter().hline(bar.x_range(), bar.max.y - 0.5, Stroke::new(1.0, p.border));
-    let font = FontId::proportional(12.0);
+    let font = FontId::proportional(11.5);
     let avail = width - 24.0 - 28.0 - 8.0 - 4.0;
     let labels: Vec<f32> = TABS.iter().map(|(l, _)| text_width(ui, l, font.clone())).collect();
     let sum: f32 = labels.iter().sum();
-    let pad = ((avail - sum - 2.0 * 3.0) / 8.0).clamp(4.0, 10.0);
-    let total = sum + 8.0 * pad + 6.0 + 4.0;
+    let slots = 2.0 * TABS.len() as f32;
+    let pad = ((avail - sum - 2.0 * 3.0) / slots).clamp(3.0, 10.0);
+    let total = sum + slots * pad + 6.0 + 4.0;
     let group = Rect::from_min_size(origin + Vec2::new(12.0, 10.0), Vec2::new(total, 29.0));
     let rad = CornerRadius::same(15);
     ui.painter().rect_filled(group, rad, p.card);

@@ -90,6 +90,19 @@ There is no Android build at the moment. The earlier PWA start page was removed 
 
 > **About memory (honest note):** GBrowser's own Rust process is small, but web pages are rendered by the Windows **WebView2 (Chromium)** runtime, so total RAM is in the same ballpark as other Chromium browsers: roughly **0.5 GB** with one idle New Tab page (measured on Windows 11, v0.3.1: browser + GPU + 3 renderers + network/storage services) and more with heavy sites such as YouTube/Gmail. GBrowser cannot make Chromium render pages with less memory; instead it reduces it with **Memory saver** (tab sleep/discard), efficiency-mode friendly tabs, and by blocking ad/tracker scripts that would otherwise be loaded.
 
+## Vault (password manager)
+
+Native egui panel (Ctrl+Shift+V), code in `src/vault/` and `src/ui/vault/`.
+
+- Encrypted at rest with AES-256-GCM, key from your PIN via Argon2id (64 MiB, 4 passes). File: `%LOCALAPPDATA%\gbrowser\vault.bin` (+ one backup). Private windows never touch it.
+- PIN (6+ chars, weak PINs rejected), 10 one-time recovery codes (shown once), brute-force delay that survives restarts, auto-lock (idle / minimise / exit).
+- Built-in TOTP authenticator (RFC 6238), encrypted `.gbvault` export/import, password generator.
+- Save prompt after an explicit form submit; autofill only after you click Fill, on an exact HTTPS (or localhost) origin match, never in iframes.
+- Windows Hello is a convenience gate: it proves the signed-in user is present and then releases a DPAPI-protected key. It is not a hardware-bound key. The PIN always works.
+- Limits: once filled, scripts of that same page can read the field; egui text fields may keep short-lived copies of typed secrets; screen-capture exclusion is best effort; an attacker with your files can attack the PIN offline (slowed by Argon2id) and can reset the local throttle file.
+
+Cookies: Shields panel has "Block third-party cookies" (strips cookies from cross-site requests; does not stop cookies a third party sets), "Clear cookies when closing" (off by default) and "Delete cookies".
+
 ## Keyboard Shortcuts
 
 | Shortcut | Action |

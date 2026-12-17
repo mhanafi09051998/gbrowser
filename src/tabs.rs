@@ -111,6 +111,19 @@ impl BrowserApp {
                 let _ = new_win_proxy.send_event(AppEvent::OpenUrlInNewTab(url));
                 NewWindowResponse::Deny
             });
+        // Private windows never get the vault scripts or the capture channel.
+        let builder = if self.private {
+            builder
+        } else {
+            let cap_proxy = self.proxy.clone();
+            builder
+                .with_initialization_script(crate::vault::capture::init_script(&self.vsess.hook))
+                .with_ipc_handler(move |req| {
+                    let source = req.uri().to_string();
+                    let body = crate::vault::Secret::new(req.into_body());
+                    let _ = cap_proxy.send_event(AppEvent::VaultCapture { id, source, body });
+                })
+        };
         let webview =
             memory::configure(builder, &self.browser_args, self.private).build_as_child(&self.window)?;
 

@@ -34,6 +34,12 @@ pub struct HistoryEntry {
 pub struct PrivacySettings {
     pub block_ads_trackers: bool,
     pub https_only: bool,
+    /// Strip cookies from cross-site requests (on by default).
+    #[serde(default = "default_true")]
+    pub block_third_party_cookies: bool,
+    /// Delete all cookies when GBrowser closes (off by default).
+    #[serde(default)]
+    pub clear_cookies_on_exit: bool,
 }
 
 impl Default for PrivacySettings {
@@ -41,6 +47,8 @@ impl Default for PrivacySettings {
         Self {
             block_ads_trackers: true,
             https_only: true,
+            block_third_party_cookies: true,
+            clear_cookies_on_exit: false,
         }
     }
 }

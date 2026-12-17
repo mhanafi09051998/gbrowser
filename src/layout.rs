@@ -1,5 +1,5 @@
 use crate::app::BrowserApp;
-use crate::ui::{CHROME_HEIGHT, FIND_ROW_HEIGHT, SIDEBAR_WIDTH};
+use crate::ui::{CHROME_HEIGHT, FIND_ROW_HEIGHT, PROMPT_ROW_HEIGHT, SIDEBAR_WIDTH};
 use wry::dpi::{LogicalPosition, LogicalSize};
 use wry::Rect;
 
@@ -15,7 +15,9 @@ pub(crate) fn sidebar_width(open: bool, win_width: u32) -> u32 {
 impl BrowserApp {
     /// Height of the native chrome: tab strip + toolbar, plus the find row while searching.
     pub(crate) fn chrome_height(&self) -> u32 {
-        CHROME_HEIGHT + if self.find_open { FIND_ROW_HEIGHT } else { 0 }
+        CHROME_HEIGHT
+            + if self.find_open { FIND_ROW_HEIGHT } else { 0 }
+            + if self.vsess.pending.is_some() { PROMPT_ROW_HEIGHT } else { 0 }
     }
 
     pub(crate) fn content_bounds(&self) -> Rect {

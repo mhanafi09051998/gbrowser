@@ -1,3 +1,4 @@
+use crate::events::AppEvent;
 use crate::memory;
 use crate::omnibox;
 use crate::privacy::PrivacyEngine;
@@ -37,6 +38,9 @@ pub(crate) struct BrowserApp {
     pub(crate) find_open: bool,
     pub(crate) toast: Option<Toast>,
     pub(crate) update_banner: Option<UpdateBanner>,
+    pub(crate) cookie_count: Option<(String, u32)>,
+    pub(crate) vault: crate::vault::VaultManager,
+    pub(crate) vsess: crate::vault::session::Session,
 }
 
 impl BrowserApp {
@@ -54,6 +58,7 @@ impl BrowserApp {
             store.state.privacy.https_only,
         ));
         privacy.start_background();
+        crate::privacy::cookie_policy::set_blocking(store.state.privacy.block_third_party_cookies);
         let is_light_theme = Arc::new(AtomicBool::new(store.is_light_theme()));
         let data_dir = if private {
             crate::private_profile::private_dir().join("webview")
@@ -84,11 +89,20 @@ impl BrowserApp {
             find_open: false,
             toast: None,
             update_banner: None,
+            cookie_count: None,
+            vault: crate::vault::VaultManager::new(crate::vault::Paths::default_dir()),
+            vsess: crate::vault::session::Session::new(),
         };
 
         memory::spawn_ticker(app.proxy.clone());
         app.create_tab(omnibox::newtab_internal_url().to_string())?;
         crate::updater::spawn_startup_check(app.proxy.clone());
+        if !app.private {
+            let p = app.proxy.clone();
+            std::thread::spawn(move || {
+                let _ = p.send_event(AppEvent::HelloAvail(crate::vault::winsec::hello_available()));
+            });
+        }
         Ok(app)
     }
 

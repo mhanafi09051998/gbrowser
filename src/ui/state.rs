@@ -34,6 +34,7 @@ pub struct UiState {
     pub newtab_h: f32,
     pub reduced_motion: bool,
     pub chrome_click: bool,
+    pub vault: super::vault::VaultUi,
 }
 
 impl Default for UiState {
@@ -60,6 +61,7 @@ impl Default for UiState {
             newtab_h: 520.0,
             reduced_motion: super::clock::prefers_reduced_motion(),
             chrome_click: false,
+            vault: Default::default(),
         }
     }
 }

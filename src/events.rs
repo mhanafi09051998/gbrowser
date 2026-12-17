@@ -34,6 +34,12 @@ pub enum AppEvent {
     Shortcut(ShortcutAction),
     Update(crate::updater::UpdateEvent),
     UpdateExit,
+    /// A page reported a form submit: (tab id, WebView2-reported source URL, raw message).
+    VaultCapture { id: u64, source: String, body: crate::vault::Secret },
+    VaultFillResult(String),
+    HelloAvail(bool),
+    HelloResult(bool),
+    CookieCount { url: String, count: u32 },
 }
 
 impl BrowserApp {
@@ -124,9 +130,12 @@ impl BrowserApp {
                     self.open_panel = None;
                 } else {
                     self.open_panel = Some(panel);
+                    if self.open_panel.as_deref() == Some("shields") {
+                        self.refresh_cookie_count();
+                    }
                 }
                 self.update_layout();
-                self.sync_ui();
+                self.vault_state_changed();
             }
             cmd @ (UiCommand::CheckForUpdates
             | UiCommand::InstallUpdate
@@ -136,12 +145,16 @@ impl BrowserApp {
                 if self.open_panel.is_some() {
                     self.open_panel = None;
                     self.update_layout();
-                    self.sync_ui();
+                    self.vault_state_changed();
                 }
             }
             cmd @ (UiCommand::ExtInstall { .. }
             | UiCommand::ExtToggle { .. }
             | UiCommand::ExtRemove { .. }) => self.handle_ext_command(cmd),
+            UiCommand::Vault(c) => self.handle_vault_command(c),
+            cmd @ (UiCommand::ToggleThirdPartyCookies
+            | UiCommand::ToggleClearCookiesOnExit
+            | UiCommand::DeleteCookies) => self.handle_cookie_command(cmd),
             other => self.handle_menu_command(other),
         }
     }
@@ -228,6 +241,9 @@ impl BrowserApp {
                         self.store.record_visit(&title, &url);
                     }
                 }
+                if !loading && id == self.active_tab_id && self.open_panel.as_deref() == Some("shields") {
+                    self.refresh_cookie_count();
+                }
                 self.sync_ui();
             }
             AppEvent::OpenUrlInNewTab(url) => {
@@ -251,6 +267,17 @@ impl BrowserApp {
             AppEvent::Shortcut(action) => self.handle_shortcut(action),
             AppEvent::Update(ev) => self.handle_update_event(ev),
             AppEvent::UpdateExit => self.exit_for_update(),
+            AppEvent::VaultCapture { id, source, body } => self.vault_capture(id, &source, &body),
+            AppEvent::VaultFillResult(r) => {
+                self.vsess.msg = crate::vault::fill::status_text(&r).to_string();
+                self.vault_state_changed();
+            }
+            AppEvent::CookieCount { url, count } => {
+                self.cookie_count = Some((url, count));
+                self.sync_ui();
+            }
+            AppEvent::HelloAvail(ok) => self.vsess.hello_available = ok,
+            AppEvent::HelloResult(ok) => self.hello_finished(ok),
         }
     }
 }

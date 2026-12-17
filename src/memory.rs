@@ -198,6 +198,8 @@ impl BrowserApp {
     }
 
     pub(crate) fn shutdown(&mut self) {
+        self.vault_shutdown();
+        self.clear_cookies_if_configured();
         self.store.save();
         if self.private {
             self.tabs.clear();

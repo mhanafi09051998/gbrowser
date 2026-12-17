@@ -2,7 +2,7 @@
 use super::icons::{self, Icon};
 use super::theme::Palette;
 use super::widgets::{card, now_secs, switch, wide_button};
-use super::{UiCommand, UiSnapshot};
+use super::{cookies, UiCommand, UiSnapshot};
 use eframe::egui::{self, containers::Sides, CornerRadius, RichText, Sense, Ui, Vec2};
 
 /// "just now", "5m ago", "3h ago", "2d ago".
@@ -98,6 +98,8 @@ pub fn show(ui: &mut Ui, snap: &UiSnapshot, p: &Palette, cmds: &mut Vec<UiComman
             cmds.push(UiCommand::ToggleTheme);
         }
     });
+    ui.add_space(10.0);
+    cookies::show(ui, snap, p, cmds);
     ui.add_space(10.0);
     filter_lists(ui, snap, p);
 }

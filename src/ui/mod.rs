@@ -4,6 +4,7 @@ mod addons;
 mod addressbar;
 mod banner;
 mod chrome;
+mod cookies;
 mod clock;
 mod dials;
 mod findbar;
@@ -19,6 +20,7 @@ mod state;
 mod strip;
 pub mod theme;
 mod toolbar;
+mod vault;
 mod widgets;
 pub mod icons;
 
@@ -31,6 +33,7 @@ use std::time::Instant;
 pub const CHROME_HEIGHT: u32 = 86;
 pub const FIND_ROW_HEIGHT: u32 = 40;
 pub const SIDEBAR_WIDTH: u32 = 340;
+pub use vault::PROMPT_ROW_HEIGHT;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TabState {
@@ -111,6 +114,12 @@ pub struct UiSnapshot {
     pub menu_open: bool,
     pub update: Option<UpdateBanner>,
     pub toast: Option<Toast>,
+    pub block_third_party_cookies: bool,
+    pub clear_cookies_on_exit: bool,
+    /// Cookies the active page would send (None until WebView2 answers).
+    pub cookie_count: Option<u32>,
+    pub vault: Option<crate::vault::view::VaultView>,
+    pub vault_prompt: Option<crate::vault::view::PromptView>,
 }
 
 #[derive(Debug, Clone)]
@@ -154,10 +163,14 @@ pub enum UiCommand {
     FindQuery { text: String, backwards: bool },
     FindClose,
     ToggleMemorySaver,
+    ToggleThirdPartyCookies,
+    ToggleClearCookiesOnExit,
+    DeleteCookies,
     ExtInstall { input: String },
     ExtToggle { id: String, enabled: bool },
     ExtRemove { id: String },
     ExitApp,
+    Vault(crate::vault::view::VaultCmd),
 }
 
 /// Draws the whole window for one frame.

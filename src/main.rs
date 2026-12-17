@@ -2,6 +2,7 @@
 
 mod app;
 mod blocked;
+mod cookie_app;
 mod events;
 mod extensions;
 #[cfg(windows)]
@@ -21,8 +22,13 @@ mod theme_sync;
 mod ui;
 mod ui_sync;
 mod updater;
+mod vault;
+mod vault_app;
+mod vault_sync;
 #[cfg(windows)]
 mod webview_activity;
+#[cfg(windows)]
+mod webview_cookies;
 #[cfg(windows)]
 mod webview_mem;
 #[cfg(windows)]
@@ -33,6 +39,8 @@ mod webview_shields;
 pub use events::{AppEvent, ShortcutAction};
 
 fn main() -> eframe::Result {
+    // A panic message could quote data from the code that failed; never print it.
+    std::panic::set_hook(Box::new(|_| eprintln!("GBrowser hit an internal error.")));
     if private_profile::maybe_run_helper() {
         return Ok(());
     }

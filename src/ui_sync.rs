@@ -94,6 +94,11 @@ impl BrowserApp {
             menu_open: self.menu_open,
             update: self.update_banner.clone(),
             toast: self.toast.clone(),
+            block_third_party_cookies: self.store.state.privacy.block_third_party_cookies,
+            clear_cookies_on_exit: self.store.state.privacy.clear_cookies_on_exit,
+            cookie_count: self.cookie_count.as_ref().filter(|(u, _)| u == raw_url).map(|(_, n)| *n),
+            vault: self.vault_view(),
+            vault_prompt: self.vault_prompt(),
         };
         *self.snapshot.borrow_mut() = snapshot;
         self.proxy.request_repaint();

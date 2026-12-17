@@ -108,12 +108,14 @@ unsafe fn attach_request_filter(
                     return Ok(());
                 }
 
-                if !privacy.shields_active_for(&source) {
-                    return Ok(());
-                }
+                let shields = privacy.shields_active_for(&source);
+                // Cookie blocking has its own switch, independent of the ad blocker.
+                let cookies = crate::privacy::cookie_policy::blocking() && !privacy.site_allowed(&source);
                 if ctx == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT {
-                    privacy.record_fingerprint();
-                } else if privacy.is_third_party(&uri, &source) {
+                    if shields {
+                        privacy.record_fingerprint();
+                    }
+                } else if (shields || cookies) && privacy.is_third_party(&uri, &source) {
                     strip_cookie(&request, &privacy);
                 }
                 Ok(())

@@ -1,3 +1,4 @@
+pub mod cookie_policy;
 mod cosmetic;
 mod engine;
 mod fingerprint;
@@ -10,7 +11,6 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use url::Url;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Category {
     Ads,

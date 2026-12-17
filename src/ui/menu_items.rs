@@ -63,6 +63,7 @@ pub fn show(ui: &mut Ui, snap: &UiSnapshot, st: &mut UiState, p: &Palette, cmds:
         (Icon::MHistory, "History", "Ctrl+H", "history"),
         (Icon::MBookmarks, "Bookmarks", "Ctrl+B", "bookmarks"),
         (Icon::MExt, "Extensions", "Ctrl+Shift+E", "extensions"),
+        (Icon::MShield, "Vault", "Ctrl+Shift+V", "vault"),
     ] {
         if item(ui, p, icon, label, key, false) {
             out.push((UiCommand::TogglePanel { panel: panel.into() }, false));
@@ -79,6 +80,7 @@ pub fn show(ui: &mut Ui, snap: &UiSnapshot, st: &mut UiState, p: &Palette, cmds:
             st.delete_confirm = true;
         }
     }
+    if item(ui, p, Icon::MTrash, "Delete cookies", "", false) { out.push((UiCommand::DeleteCookies, false)); }
     sep(ui, p);
     zoom_row(ui, snap, p, &mut out);
     sep(ui, p);

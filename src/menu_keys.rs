@@ -17,6 +17,9 @@ pub fn menu_shortcut(vkey: u32) -> Option<ShortcutAction> {
     if ctrl && shift && vkey == 0x45 {
         return Some(ShortcutAction::TogglePanel("extensions"));
     }
+    if ctrl && shift && vkey == 0x56 {
+        return Some(ShortcutAction::TogglePanel("vault"));
+    }
     let cmd = match (ctrl, shift, vkey) {
         (false, false, 0x7A) => UiCommand::Fullscreen,
         (true, false, 0x4E) => UiCommand::NewWindow,
