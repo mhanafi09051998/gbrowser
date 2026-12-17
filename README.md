@@ -44,6 +44,10 @@ Only the trusted toolbar WebView has an IPC handler (`window.ipc`). Content tabs
 ## Build & Run
 
 ```powershell
+# Clone repository and enter project folder
+git clone https://github.com/mhanafi09051998/gbrowser.git
+cd gbrowser
+
 # Run unit tests
 cargo test
 
