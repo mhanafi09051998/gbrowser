@@ -98,8 +98,11 @@ impl BrowserApp {
 
     /// Asks the front-end to focus the omnibox and gives the chrome the keyboard back from a page.
     pub(crate) fn focus_address_bar(&self) {
-        if let Some(wv) = self.active_view() {
-            let _ = wv.focus_parent();
+        match self.active_view() {
+            Some(wv) => {
+                let _ = wv.focus_parent();
+            }
+            None => self.window.focus(),
         }
         self.focus_req.set(FocusReq::Omnibox);
         self.proxy.request_repaint();

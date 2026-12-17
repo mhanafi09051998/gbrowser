@@ -156,6 +156,9 @@ impl BrowserApp {
             self.try_sleep_tab(prev);
         }
         self.theme_check_if_stale(id);
+        if self.active_view().is_none() {
+            self.window.focus();
+        }
         self.sync_ui();
     }
 

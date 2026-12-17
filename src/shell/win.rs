@@ -63,6 +63,16 @@ impl Win {
         self.ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(on));
     }
 
+    /// Gives keyboard focus back to the main window (it can be stuck in a hidden page webview).
+    pub fn focus(&self) {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+        // SAFETY: plain Win32 call on our own window handle, from the UI thread.
+        unsafe {
+            let _ = SetFocus(Some(HWND(self.hwnd as *mut _)));
+        }
+    }
+
     pub fn hwnd(&self) -> isize {
         self.hwnd
     }

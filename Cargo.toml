@@ -1,6 +1,6 @@
 [package]
 name = "gbrowser"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
 authors = ["Muhammad Hanafi"]
 description = "Lightweight, privacy-focused desktop web browser written in Rust"

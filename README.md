@@ -33,14 +33,14 @@
 ## Preview
 
 <p align="center">
-  <img src="assets/preview.png" alt="GBrowser v0.4.0 home page" width="100%" />
+  <img src="assets/preview.png" alt="GBrowser v0.4.1 home page" width="100%" />
 </p>
 
 ## Download for Windows 10 / 11
 
 Grab the ready-to-run Windows x64 binaries from [**GitHub Releases**](https://github.com/mhanafi09051998/gbrowser/releases/latest):
 
-- **Standalone Installer (`GBrowser-Setup-0.4.0-x64.exe`, ~1.7 MB):** Guided Windows 10/11 setup wizard (per-user install, no admin password required), Start Menu & Desktop shortcuts, automatic WebView2 check, and clean Windows uninstaller.
+- **Standalone Installer (`GBrowser-Setup-0.4.1-x64.exe`, ~1.7 MB):** Guided Windows 10/11 setup wizard (per-user install, no admin password required), Start Menu & Desktop shortcuts, automatic WebView2 check, and clean Windows uninstaller.
 - **Portable Executable (`gbrowser-portable-x64.exe`, ~4.4 MB):** Single standalone `.exe` — run directly without installation.
 
 ## Android
@@ -49,7 +49,7 @@ There is no Android build at the moment. The earlier PWA start page was removed 
 
 ## Features
 
-- **100% Rust, native UI:** the toolbar, tabs, menu, side panels and the animated home page are drawn natively with egui (no HTML/CSS/JS for the browser itself). Web pages render in WebView2; the only JavaScript GBrowser ships is the small script injected into *web pages* (cosmetic ad hiding, theme check, Google left-rail hiding), which WebView2 requires.
+- **100% Rust, native UI:** the toolbar, tabs, menu, side panels and the animated home page are drawn natively with egui (no HTML/CSS/JS for the browser itself). Web pages render in WebView2; the only JavaScript GBrowser ships is the small script injected into *web pages* (cosmetic ad hiding and a theme check), which WebView2 requires.
 - **Modern interface:** tab bar with site badges & loading spinners, SVG icons, animated loading bar, and one-click **Light / Dark theme** that also re-themes pages that render their theme on the server (automatic reload when needed).
 - **Interactive home page:** animated particle background that follows the pointer, live clock, greeting, search box and Speed Dial tiles with bundled brand logos.
 - **Multi-Tab Browsing:** Open, switch, middle-click close, double-click tab strip for new tab, and automatic new-tab handling for `target="_blank"` links.
@@ -165,7 +165,7 @@ cargo build --release
 powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
 ```
 
-Outputs `dist\GBrowser-Setup-0.4.0-x64.exe` and `dist\gbrowser-portable-x64.exe`.
+Outputs `dist\GBrowser-Setup-0.4.1-x64.exe` and `dist\gbrowser-portable-x64.exe`.
 
 ## License
 

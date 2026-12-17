@@ -84,6 +84,11 @@ impl eframe::App for ShellApp {
         for cmd in commands {
             self.app.handle_ui_command(cmd);
         }
+        // A native page (home) has no webview, so keyboard focus may still sit in the previous
+        // tab's hidden webview: take it back on any click.
+        if self.app.active_view().is_none() && ui.ctx().input(|i| i.pointer.any_pressed()) {
+            self.app.window.focus();
+        }
         if page_clicked {
             // Keyboard focus may sit in a page webview; a click on the chrome takes it back.
             if let Some(wv) = self.app.active_view() {
