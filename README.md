@@ -33,14 +33,14 @@
 ## Preview
 
 <p align="center">
-  <img src="assets/preview.png" alt="GBrowser v0.5.0 home page" width="100%" />
+  <img src="assets/preview.png" alt="GBrowser v0.5.1 home page" width="100%" />
 </p>
 
 ## Download for Windows 10 / 11
 
 Grab the ready-to-run Windows x64 binaries from [**GitHub Releases**](https://github.com/mhanafi09051998/gbrowser/releases/latest):
 
-- **Standalone Installer (`GBrowser-Setup-0.5.0-x64.exe`, ~1.7 MB):** Guided Windows 10/11 setup wizard (per-user install, no admin password required), Start Menu & Desktop shortcuts, automatic WebView2 check, and clean Windows uninstaller.
+- **Standalone Installer (`GBrowser-Setup-0.5.1-x64.exe`, ~1.7 MB):** Guided Windows 10/11 setup wizard (per-user install, no admin password required), Start Menu & Desktop shortcuts, automatic WebView2 check, and clean Windows uninstaller.
 - **Portable Executable (`gbrowser-portable-x64.exe`, ~4.4 MB):** Single standalone `.exe` — run directly without installation.
 
 ## Android
@@ -63,7 +63,7 @@ There is no Android build at the moment. The earlier PWA start page was removed 
 - **High-level protection:** Brave's open-source `adblock` engine (EasyList, EasyPrivacy, uBlock filters/privacy/unbreak, AdGuard tracking, ABPindo, cookie-notice list, Peter Lowe, URLhaus malware, phishing/badware lists, refreshed every 24 h; the Shields panel shows each list and when it was updated). DNS-over-HTTPS is not implemented, cosmetic ad hiding, anti-fingerprinting (canvas, audio, WebGL, `navigator.*`), WebView2 Strict Tracking Prevention, third-party cookie blocking, per-site Shields toggle and per-category counters.
 - **Memory saver (default on):** a tab you leave is put to sleep immediately (memory trimmed, instant return) and discarded after 30 minutes; tabs playing audio and media sites (YouTube, Spotify, ...) are never put to sleep.
 - **Extensions (Chrome Web Store):** paste a Web Store link/ID or choose an unpacked folder in the Add-ons panel (Ctrl+Shift+E). Honest limits: WebView2 supports a *subset* of Chrome extension APIs (content-script extensions such as Dark Reader generally work); toolbar popups are not rendered; disabling or removing takes effect after a restart; private windows load no extensions.
-- **Fast downloads:** large files from servers that support HTTP ranges are fetched with up to 16 parallel connections and merged into one file (the cap is deliberate: servers ban clients that open dozens of sockets). Cookie-protected or unsupported downloads use the normal WebView2 path. Risky file types (.exe, .msi, .ps1, ...) ask for confirmation; downloads from known malware hosts are blocked.
+- **Fast downloads:** large files from servers that support HTTP ranges are fetched with up to 16 parallel connections and merged into one file (the cap is deliberate: servers ban clients that open dozens of sockets). If the server resets many connections the downloader retries with 4 and then 1 connection; if that still fails the file is handed back to the normal WebView2 download. Cookie-protected or unsupported downloads use the normal WebView2 path. Risky file types (.exe, .msi, .ps1, ...) ask for confirmation; downloads from known malware hosts are blocked.
 - **Signed auto-update:** checks GitHub Releases once a day, verifies a minisign signature before running the installer.
 - **Google is the default search engine** — no search-engine picker.
 - **Searchable Bookmarks & History:** Instant filter search inside slide-down drawers, persisted locally in `%APPDATA%\gbrowser\browser_state.json`.
@@ -178,7 +178,7 @@ cargo build --release
 powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
 ```
 
-Outputs `dist\GBrowser-Setup-0.5.0-x64.exe` and `dist\gbrowser-portable-x64.exe`.
+Outputs `dist\GBrowser-Setup-0.5.1-x64.exe` and `dist\gbrowser-portable-x64.exe`.
 
 ## License
 

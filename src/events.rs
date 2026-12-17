@@ -26,6 +26,9 @@ pub enum AppEvent {
     BlockedCountUpdated,
     TabCapture { id: u64 },
     TabDownload { id: u64, started: bool },
+    /// A fast download replaced the page load: leave the (now empty) error page.
+    DownloadLeftPage { id: u64 },
+    Notice(String),
     MemoryTick,
     TabMemory { id: u64, mb: u64 },
     ThemeCheck { id: u64 },
@@ -200,6 +203,11 @@ impl BrowserApp {
                     tab.capture = true;
                 }
             }
+            AppEvent::Notice(text) => {
+                self.toast = Some(Toast { text, at: std::time::Instant::now() });
+                self.sync_ui();
+            }
+            AppEvent::DownloadLeftPage { id } => self.leave_download_page(id),
             AppEvent::TabDownload { id, started } => {
                 if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) {
                     tab.downloads = if started {

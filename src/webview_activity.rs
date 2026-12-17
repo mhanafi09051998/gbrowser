@@ -46,13 +46,29 @@ fn read_str(f: impl FnOnce(&mut windows_core::PWSTR) -> windows_core::Result<()>
 
 fn spawn_fast(proxy: Proxy, id: u64, url: String, total: u64, path: String) {
     let _ = proxy.send_event(AppEvent::TabDownload { id, started: true });
+    let dest = crate::fastdl::unique_path(std::path::Path::new(&path));
+    let name = dest.file_name().and_then(|n| n.to_str()).unwrap_or("file").to_string();
+    let mb = total >> 20;
+    let leave = proxy.clone();
     std::thread::spawn(move || {
-        let dest = crate::fastdl::unique_path(std::path::Path::new(&path));
+        // The failed-navigation page appears shortly after the cancel; step off it afterwards.
+        std::thread::sleep(std::time::Duration::from_millis(900));
+        let _ = leave.send_event(AppEvent::DownloadLeftPage { id });
+    });
+    let _ = proxy.send_event(AppEvent::Notice(format!("Downloading {name} ({mb} MB) ...")));
+    std::thread::spawn(move || {
         let res = crate::fastdl::download(&url, total, &dest);
         let _ = proxy.send_event(AppEvent::TabDownload { id, started: false });
-        if let Err(e) = res {
-            eprintln!("fast download failed: {e}");
-        }
+        let msg = match res {
+            Ok(()) => format!("Downloaded {name} to Downloads"),
+            Err(e) => {
+                // Do not lose the file: hand the URL back to the normal WebView2 download.
+                crate::fastdl::skip_next(&url);
+                let _ = proxy.send_event(AppEvent::OpenUrlInNewTab(url.clone()));
+                format!("Fast download failed ({e}); using the normal download")
+            }
+        };
+        let _ = proxy.send_event(AppEvent::Notice(msg));
     });
 }
 
@@ -108,7 +124,9 @@ pub fn attach_activity(
                 }
                 // Big files on servers that allow ranges: fetch with several connections at once.
                 if !path.is_empty() && (uri.starts_with("https://") || uri.starts_with("http://")) {
-                    if let Some(p) = crate::fastdl::probe(&uri) {
+                    if crate::fastdl::take_skip(&uri) {
+                        // fast download failed before: let WebView2 download it normally
+                    } else if let Some(p) = crate::fastdl::probe(&uri) {
                         args.SetCancel(true)?;
                         spawn_fast(proxy.clone(), id, uri, p.total, path);
                         return Ok(());

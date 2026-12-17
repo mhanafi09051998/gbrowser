@@ -15,6 +15,20 @@ const MIN_SIZE: u64 = 4 << 20;
 const MIN_CHUNK: u64 = 1 << 20;
 const RETRIES: u32 = 3;
 
+static SKIP: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Remembers a URL whose fast download failed so the normal WebView2 download handles it next time.
+pub fn skip_next(url: &str) {
+    if let Ok(mut v) = SKIP.lock() {
+        v.push(url.to_string());
+    }
+}
+
+/// True (once) if `url` was marked with [`skip_next`].
+pub fn take_skip(url: &str) -> bool {
+    SKIP.lock().is_ok_and(|mut v| v.iter().position(|u| u == url).map(|i| v.remove(i)).is_some())
+}
+
 pub struct Probe {
     pub total: u64,
 }
@@ -54,8 +68,8 @@ pub fn probe_with(url: &str, secs: u64) -> Option<Probe> {
     (total >= MIN_SIZE).then_some(Probe { total })
 }
 
-pub fn plan(total: u64) -> (u64, usize) {
-    let conns = total.div_ceil(MIN_CHUNK).clamp(1, MAX_CONNECTIONS as u64) as usize;
+pub fn plan(total: u64, cap: usize) -> (u64, usize) {
+    let conns = total.div_ceil(MIN_CHUNK).clamp(1, cap as u64) as usize;
     let chunk = (total / (conns as u64 * 4)).max(MIN_CHUNK);
     (chunk, conns)
 }
@@ -83,8 +97,19 @@ fn fetch_chunk(url: &str, file: &std::fs::File, start: u64, end: u64) -> Result<
     Ok(())
 }
 
-/// Downloads `url` into `dest` using parallel ranged requests. Blocking.
+/// Tries 16 connections, then 4, then 1: some servers reset clients that open many sockets.
 pub fn download(url: &str, total: u64, dest: &Path) -> Result<(), String> {
+    let mut last = String::new();
+    for cap in [MAX_CONNECTIONS, 4, 1] {
+        match download_n(url, total, dest, cap) {
+            Ok(()) => return Ok(()),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
+fn download_n(url: &str, total: u64, dest: &Path, cap: usize) -> Result<(), String> {
     let part: PathBuf = dest.with_extension(format!(
         "{}.gbpart",
         dest.extension().and_then(|e| e.to_str()).unwrap_or("")
@@ -92,7 +117,7 @@ pub fn download(url: &str, total: u64, dest: &Path) -> Result<(), String> {
     let file = OpenOptions::new().create(true).write(true).truncate(true).open(&part).map_err(|e| e.to_string())?;
     file.set_len(total).map_err(|e| e.to_string())?;
     let file = Arc::new(file);
-    let (chunk, conns) = plan(total);
+    let (chunk, conns) = plan(total, cap);
     let next = Arc::new(AtomicU64::new(0));
     let failed = Arc::new(Mutex::new(None::<String>));
     let live = Arc::new(AtomicUsize::new(conns));
@@ -158,9 +183,10 @@ mod tests {
 
     #[test]
     fn caps_connections() {
-        assert_eq!(plan(100 << 30).1, MAX_CONNECTIONS);
-        assert_eq!(plan(5 << 20).1, 5);
-        let (chunk, _) = plan(64 << 20);
+        assert_eq!(plan(100 << 30, MAX_CONNECTIONS).1, MAX_CONNECTIONS);
+        assert_eq!(plan(5 << 20, MAX_CONNECTIONS).1, 5);
+        assert_eq!(plan(100 << 30, 1).1, 1);
+        let (chunk, _) = plan(64 << 20, MAX_CONNECTIONS);
         assert!(chunk >= MIN_CHUNK);
     }
 
@@ -185,3 +211,7 @@ mod tests {
         let _ = std::fs::remove_file(&dest);
     }
 }
+
+#[cfg(test)]
+#[path = "fastdl_tests.rs"]
+mod net_tests;

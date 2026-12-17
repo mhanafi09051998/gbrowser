@@ -3,6 +3,7 @@
 mod app;
 mod blocked;
 mod cookie_app;
+mod download_app;
 mod events;
 mod extensions;
 #[cfg(windows)]
