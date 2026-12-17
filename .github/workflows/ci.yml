@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
     branches: [main]
 
@@ -19,13 +20,19 @@ jobs:
         run: cargo test
       - name: Run clippy
         run: cargo clippy --all-targets -- -D warnings
-      - name: Build release binary
-        run: cargo build --release
-      - name: Verify gbrowser.exe exists
+      - name: Ensure NSIS is available
         shell: pwsh
         run: |
-          if (-not (Test-Path "target/release/gbrowser.exe")) {
-            Write-Error "target/release/gbrowser.exe was not produced"
-            exit 1
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue) -and -not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) {
+            choco install nsis -y
           }
-          Get-Item "target/release/gbrowser.exe" | Select-Object Name, Length
+      - name: Build release binary and standalone Windows installer
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: gbrowser-windows-x64
+          path: |
+            dist/GBrowser-Setup-*-x64.exe
+            dist/gbrowser-portable-x64.exe

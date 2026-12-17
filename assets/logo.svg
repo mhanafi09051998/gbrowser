@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="GBrowser Logo">
+  <defs>
+    <linearGradient id="bg" x1="16" y1="16" x2="240" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e3a8a" />
+      <stop offset="52%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#06b6d4" />
+    </linearGradient>
+    <linearGradient id="ring" x1="48" y1="48" x2="212" y2="212" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#67e8f9" stop-opacity="0.14" />
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="56" fill="url(#bg)" />
+  <rect x="16" y="16" width="224" height="224" rx="52" fill="none" stroke="url(#ring)" stroke-width="4" />
+  <!-- Subtle orbital globe ring -->
+  <ellipse cx="128" cy="128" rx="74" ry="28" transform="rotate(-24 128 128)" fill="none" stroke="#ffffff" stroke-opacity="0.24" stroke-width="6" />
+  <!-- Crisp geometric G -->
+  <path d="M 180 96 A 64 64 0 1 0 190 140 L 190 128 L 134 128" fill="none" stroke="#ffffff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Shield dot accent -->
+  <circle cx="186" cy="84" r="10" fill="#67e8f9" />
+</svg>

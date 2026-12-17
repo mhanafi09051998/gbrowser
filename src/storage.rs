@@ -6,6 +6,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_HISTORY_ENTRIES: usize = 500;
 
+fn default_theme() -> String {
+    "dark".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Bookmark {
     pub title: String,
@@ -35,11 +39,24 @@ impl Default for PrivacySettings {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StoredState {
     pub bookmarks: Vec<Bookmark>,
     pub history: Vec<HistoryEntry>,
     pub privacy: PrivacySettings,
+    #[serde(default = "default_theme")]
+    pub theme: String,
+}
+
+impl Default for StoredState {
+    fn default() -> Self {
+        Self {
+            bookmarks: Vec::new(),
+            history: Vec::new(),
+            privacy: PrivacySettings::default(),
+            theme: default_theme(),
+        }
+    }
 }
 
 pub struct BrowserStore {
@@ -69,6 +86,20 @@ impl BrowserStore {
         if let Ok(json) = serde_json::to_string_pretty(&self.state) {
             let _ = fs::write(&self.path, json);
         }
+    }
+
+    pub fn is_light_theme(&self) -> bool {
+        self.state.theme.eq_ignore_ascii_case("light")
+    }
+
+    pub fn toggle_theme(&mut self) -> String {
+        self.state.theme = if self.is_light_theme() {
+            "dark".to_string()
+        } else {
+            "light".to_string()
+        };
+        self.save();
+        self.state.theme.clone()
     }
 
     pub fn is_bookmarked(&self, url: &str) -> bool {
@@ -211,6 +242,23 @@ mod tests {
         store.clear_history();
         assert!(store.state.history.is_empty());
 
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn defaults_and_persists_theme_toggle() {
+        let path = temp_store_path("theme");
+        let _ = fs::remove_file(&path);
+
+        let mut store = BrowserStore::load_from(path.clone());
+        assert_eq!(store.state.theme, "dark");
+        assert!(!store.is_light_theme());
+
+        assert_eq!(store.toggle_theme(), "light");
+        let reloaded = BrowserStore::load_from(path.clone());
+        assert!(reloaded.is_light_theme());
+
+        assert_eq!(store.toggle_theme(), "dark");
         let _ = fs::remove_file(&path);
     }
 }

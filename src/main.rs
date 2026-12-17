@@ -9,15 +9,20 @@ mod webview_win;
 
 use privacy::PrivacyEngine;
 use std::borrow::Cow;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use storage::BrowserStore;
 use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
-use tao::window::{Window, WindowBuilder};
+use tao::window::{Icon, Window, WindowBuilder};
 use ui::{TabSummary, UiCommand, UiSnapshot, CHROME_COLLAPSED_HEIGHT, CHROME_EXPANDED_HEIGHT};
 use wry::http::Response;
+#[cfg(windows)]
+use wry::{Theme, WebViewExtWindows};
 use wry::{NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder};
+
+const WINDOW_ICON_RGBA: &[u8] = include_bytes!("../assets/icon_64.rgba");
 
 #[derive(Debug, Clone)]
 pub enum ShortcutAction {
@@ -61,6 +66,7 @@ struct BrowserApp {
     chrome_height: u32,
     store: BrowserStore,
     privacy: Arc<PrivacyEngine>,
+    is_light_theme: Arc<AtomicBool>,
     proxy: EventLoopProxy<AppEvent>,
 }
 
@@ -74,6 +80,7 @@ impl BrowserApp {
             store.state.privacy.block_ads_trackers,
             store.state.privacy.https_only,
         ));
+        let is_light_theme = Arc::new(AtomicBool::new(store.is_light_theme()));
         let mut web_context = WebContext::new(Some(storage::webview_data_dir()));
 
         let size = window.inner_size().to_logical::<u32>(window.scale_factor());
@@ -97,6 +104,8 @@ impl BrowserApp {
             })
             .build_as_child(&window)?;
 
+        apply_webview_theme(&ui_webview, is_light_theme.load(Ordering::Relaxed));
+
         let mut app = Self {
             window,
             web_context,
@@ -107,6 +116,7 @@ impl BrowserApp {
             chrome_height: CHROME_COLLAPSED_HEIGHT,
             store,
             privacy,
+            is_light_theme,
             proxy,
         };
 
@@ -150,17 +160,19 @@ impl BrowserApp {
         let nav_proxy = self.proxy.clone();
         let new_win_proxy = self.proxy.clone();
         let nav_privacy = Arc::clone(&self.privacy);
+        let theme_flag = Arc::clone(&self.is_light_theme);
 
         let bounds = self.content_bounds();
         let webview = WebViewBuilder::new_with_web_context(&mut self.web_context)
             .with_bounds(bounds)
             .with_clipboard(true)
             .with_initialization_script(privacy::content_init_script())
-            .with_custom_protocol("gbrowser".into(), |_id, _req| {
+            .with_custom_protocol("gbrowser".into(), move |_id, _req| {
+                let html = ui::newtab_html(theme_flag.load(Ordering::Relaxed));
                 Response::builder()
                     .status(200)
                     .header("Content-Type", "text/html; charset=utf-8")
-                    .body(Cow::Borrowed(ui::newtab_html().as_bytes()))
+                    .body(Cow::Owned(html.into_bytes()))
                     .expect("valid static response")
             })
             .with_url(&initial_url)
@@ -191,6 +203,8 @@ impl BrowserApp {
                 NewWindowResponse::Deny
             })
             .build_as_child(&self.window)?;
+
+        apply_webview_theme(&webview, self.is_light_theme.load(Ordering::Relaxed));
 
         #[cfg(windows)]
         webview_win::attach_windows_hooks(&webview, Arc::clone(&self.privacy), self.proxy.clone());
@@ -317,6 +331,19 @@ impl BrowserApp {
                 self.store.save();
                 self.sync_ui();
             }
+            UiCommand::ToggleTheme => {
+                self.store.toggle_theme();
+                let light = self.store.is_light_theme();
+                self.is_light_theme.store(light, Ordering::Relaxed);
+                apply_webview_theme(&self.ui_webview, light);
+                for tab in &self.tabs {
+                    apply_webview_theme(&tab.webview, light);
+                    if omnibox::is_internal_newtab(&tab.url) {
+                        let _ = tab.webview.reload();
+                    }
+                }
+                self.sync_ui();
+            }
             UiCommand::SetChromeHeight { height } => {
                 self.chrome_height = height.clamp(CHROME_COLLAPSED_HEIGHT, CHROME_EXPANDED_HEIGHT);
                 self.update_layout();
@@ -358,6 +385,12 @@ impl BrowserApp {
         let display = omnibox::display_url(raw_url);
         let is_https = raw_url.starts_with("https://");
         let is_loading = active.map(|t| t.loading).unwrap_or(false);
+        let can_go_back = active
+            .and_then(|t| t.webview.can_go_back().ok())
+            .unwrap_or(false);
+        let can_go_forward = active
+            .and_then(|t| t.webview.can_go_forward().ok())
+            .unwrap_or(false);
         let is_bookmarked = !display.is_empty() && self.store.is_bookmarked(raw_url);
 
         if let Some(tab) = active {
@@ -384,12 +417,15 @@ impl BrowserApp {
             current_url: display,
             is_https,
             is_loading,
+            can_go_back,
+            can_go_forward,
             is_bookmarked,
             bookmarks: self.store.state.bookmarks.clone(),
             history: self.store.state.history.clone(),
             block_ads_trackers: self.privacy.block_ads_trackers(),
             https_only: self.privacy.https_only(),
             blocked_count: self.privacy.blocked_count(),
+            theme: self.store.state.theme.clone(),
         };
 
         if let Ok(json) = serde_json::to_string(&snapshot) {
@@ -400,12 +436,22 @@ impl BrowserApp {
     }
 }
 
+#[cfg(windows)]
+fn apply_webview_theme(webview: &WebView, light: bool) {
+    let _ = webview.set_theme(if light { Theme::Light } else { Theme::Dark });
+}
+
+#[cfg(not(windows))]
+fn apply_webview_theme(_webview: &WebView, _light: bool) {}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let event_loop = EventLoopBuilder::<AppEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 
+    let window_icon = Icon::from_rgba(WINDOW_ICON_RGBA.to_vec(), 64, 64).ok();
     let window = WindowBuilder::new()
         .with_title("GBrowser")
+        .with_window_icon(window_icon)
         .with_inner_size(LogicalSize::new(1280.0, 820.0))
         .with_min_inner_size(LogicalSize::new(640.0, 480.0))
         .build(&event_loop)?;
