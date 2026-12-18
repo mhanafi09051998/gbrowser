@@ -40,8 +40,8 @@
 
 Grab the ready-to-run Windows x64 binaries from [**GitHub Releases**](https://github.com/mhanafi09051998/gbrowser/releases/latest):
 
-- **Standalone Installer (`GBrowser-Setup-1.0.0-x64.exe`):** Guided Windows 10/11 setup wizard (per-user install, no admin password required), Start Menu & Desktop shortcuts, Windows Default Browser registration, automatic WebView2 check, and clean uninstaller.
-- **Portable Executable (`gbrowser-portable-x64.exe`):** Single standalone `.exe` to run directly without installation, with signed portable self-update support.
+- **Standalone Installer (`GBrowser-Setup-2.0.0-x64.exe`):** Guided Windows 10/11 setup wizard (per-user install, no admin password required), Start Menu & Desktop shortcuts, Windows Default Browser registration, automatic WebView2 check, and clean uninstaller.
+- **Portable Executable (`gbrowser-portable-x64.exe`, ~9.1 MB):** Single standalone `.exe` to run directly without installation, with signed portable self-update support.
 
 ## Android
 
@@ -52,18 +52,15 @@ There is no Android build at the moment. The earlier PWA start page was removed 
 - **100% Rust, native UI:** the toolbar, tabs, menu, side panels and the animated home page are drawn natively with egui (no HTML/CSS/JS for the browser itself). Web pages render in WebView2; the only JavaScript GBrowser ships is the small script injected into *web pages* (cosmetic ad hiding and a theme check), which WebView2 requires.
 - **Modern interface:** tab bar with site badges & loading spinners, SVG icons, animated loading bar, and one-click **Light / Dark theme** that also re-themes pages that render their theme on the server (automatic reload when needed).
 - **Interactive home page:** animated particle background that follows the pointer, live clock, greeting, search box and Speed Dial tiles with bundled brand logos.
-- **Multi-Tab Browsing, Vertical Tabs, Workspaces & Split View:** Open, switch (`Ctrl+Tab`, `Ctrl+1..9`), pin, mute (`Ctrl+M`), duplicate, drag-reorder, group, move into color-coded isolated containers (`Personal`, `Work`, `Shopping`, `Banking`), view two tabs side by side with a draggable divider (`Ctrl+\`), organize spaces with an optional collapsible Vertical Tabs rail, reopen closed tabs (`Ctrl+Shift+T`), and restore sessions with lazy unloading and 30-second background checkpointing.
-- **Unified Command Palette & Omnibox:** `Ctrl+K` / `Ctrl+Shift+P` searches open tabs, bookmarks, workspaces, and browser actions. Address bar supports selectable default search engines (`Google`, `DuckDuckGo`, `Startpage`, `Brave`, `Bing`) plus quick `!bangs` (`!g`, `!ddg`, `!yt`, `!gh`, `!w`, `!so`, `!maps`, `!r`).
-- **Close Confirmation & Power Efficiency:** Asks before closing when open tabs or active downloads could be lost, and applies Windows EcoQoS (`ProcessPowerThrottling`) automatically when unfocused or minimized.
-- **Built-in Privacy Shields, Element Picker & DoH:**
+- **Multi-Tab Browsing, Vertical Tabs, Workspaces & Split View:** Open, switch (`Ctrl+Tab`, `Ctrl+1..9`), pin, mute (`Ctrl+M`), duplicate, drag-reorder, group tabs (with inline rename & color cycling), move into color-coded isolated containers (`Personal`, `Work`, `Shopping`, `Banking`), view two tabs side by side with a draggable divider (`Ctrl+\`), organize spaces with a collapsible Vertical Tabs rail, reopen closed tabs (`Ctrl+Shift+T`), save & restore **Named Sessions**, and restore startup sessions with lazy unloading and 30-second background checkpointing.
+- **Unified Command Palette & Omnibox:** `Ctrl+K` / `Ctrl+Shift+P` searches open tabs, bookmarks, history, named sessions, Reading List items, and browser actions. Address bar supports selectable default search engines (`Google`, `DuckDuckGo`, `Startpage`, `Brave`, `Bing`), quick `!bangs` (`!g`, `!ddg`, `!yt`, `!gh`, `!w`, `!so`, `!maps`, `!r`), and **IDN punycode spoof warnings**.
+- **Close Confirmation & Power Efficiency:** Asks before closing when open tabs or active downloads could be lost, and applies Windows EcoQoS (`ProcessPowerThrottling`) + OS working-set trimming (`SetProcessWorkingSetSize`) automatically when unfocused or minimized. Zero disk I/O is performed on `sync_ui()` UI frames.
+- **Built-in Privacy Shields, GPC Header, Element Picker & DoH:**
   - Network-level ad & tracker blocking on Windows (`ICoreWebView2::WebResourceRequested`) using Brave's `adblock` engine (EasyList, EasyPrivacy, uBlock filters, AdGuard, ABPindo, Peter Lowe, URLhaus, phishing lists) plus custom user filter rules, HTTPS custom list subscriptions, and an interactive page **Element Picker**.
-  - Automatic tracking query parameter stripping (`utm_*`, `fbclid`, `gclid`, `msclkid`, `mc_eid`, etc.).
+  - Automatic stripping of 46 known tracking query parameters (`utm_*`, `fbclid`, `gclid`, `gbraid`, `wbraid`, `msclkid`, `ttclid`, `mc_cid`, `mc_eid`, `wickedid`, `spm`, etc.) and Global Privacy Control (`Sec-GPC: 1` HTTP header + `navigator.globalPrivacyControl = true`).
   - **HTTPS-Only Mode** and optional **DNS-over-HTTPS (DoH)**, custom Proxy override, WebRTC local-IP leak toggle, per-site **Force Dark Mode**, and per-site permission controls (`Camera`, `Microphone`, `Location`, `Notifications`, `Clipboard`).
-- **Chrome-familiar layout:** sculpted tabs, circular nav buttons, pill omnibox, optional horizontal **Bookmarks Bar** (`Ctrl+Shift+B`), editable Speed Dial, **Site Info** security popup, **Task Manager** (`Shift+Esc`), **Reader Mode** (`Alt+R`), **Picture-in-Picture**, **Full-Page PNG Screenshot** (`Ctrl+Shift+S`), offline **QR Code** sharing, and a **right-hand side panel** (Shields / Bookmarks / History / Add-ons & UserScripts / Vault / Settings).
-- **Profiles & Encrypted Backup (`.gbprofile`):** Run isolated profiles with `--profile=<name>` or create/launch them from Settings (`Ctrl+,`), and export/import bookmarks, rules, site exceptions, and UserScripts encrypted locally with AES-256-GCM + Argon2id.
-- **Downloads & Fast Ranged Fetch:** Live Download Manager (`Ctrl+J`) with progress, speed, cancel/open/reveal controls, up to 16 parallel HTTP range connections (`fastdl`), risky file confirmation, and known-malware host blocking.
-- **Bookmarks & Password Importer:** Import bookmarks directly from Chrome, Edge, or Brave profiles, import/export standard `bookmarks.html`, and import password CSV files into the encrypted Vault.
-- **Signed Desktop & Portable Auto-Update:** Checks GitHub Releases in the background, verifies minisign signatures, and stages silent installer updates or self-swapping portable binary updates.
+- **Reading List, Reader Mode Pro & UserScripts Pro:** Save articles with `Alt+Shift+D`, read in **Reader Mode** (`Alt+R`) with `A-` / `A+` sizing, `Light / Sepia / Dark` themes, and reading-time estimates, capture PNG screenshots (`Ctrl+Shift+S`), share URLs via offline QR Code, toggle Picture-in-Picture, or run `.user.js` scripts with `@run-at document-start` and `GM_addStyle` / `GM_getValue` / `GM_setValue` helpers.
+- **Downloads Pro, Vault Security Health & Encrypted Backup (`.gbprofile`):** Live Download Manager (`Ctrl+J`) with 16x ranged `fastdl`, failed-download retry, and 1-click SHA-256 checksum verification; Vault password health audit detecting weak (`< 10` chars) and reused logins; multi-profile launcher (`--profile=<name>`); and AES-256-GCM + Argon2id encrypted `.gbprofile` export/import in Settings (`Ctrl+,`).
 - **Memory saver & WebView2 tuning (default on):** a tab you leave is put to sleep immediately (memory trimmed, instant return) and discarded after 30 minutes (pinned tabs and media sites such as YouTube or Spotify stay awake). WebView2 keeps BackForwardCache enabled while disabling background networking, component updates, domain reliability, and crash reporting overhead.
 - **Extensions (Chrome Web Store):** paste a Web Store link/ID or choose an unpacked folder in the Add-ons panel (Ctrl+Shift+E). Honest limits: WebView2 supports a *subset* of Chrome extension APIs (content-script extensions such as Dark Reader generally work); toolbar popups are not rendered; disabling or removing takes effect after a restart; private windows load no extensions.
 - **Fast downloads:** large files from servers that support HTTP ranges are fetched with up to 16 parallel connections and merged into one file (the cap is deliberate: servers ban clients that open dozens of sockets). If the server resets many connections the downloader retries with 4 and then 1 connection; if that still fails the file is handed back to the normal WebView2 download. Cookie-protected or unsupported downloads use the normal WebView2 path. Risky file types (.exe, .msi, .ps1, ...) ask for confirmation; downloads from known malware hosts are blocked.
@@ -130,6 +127,7 @@ Cookies: Shields panel has "Block third-party cookies" (strips cookies from cros
 | `Ctrl+J` | Open Download Manager |
 | `Ctrl+Shift+B` | Toggle Bookmarks Bar |
 | `Ctrl+Shift+S` | Capture page PNG screenshot |
+| `Alt+Shift+D` | Add current page to Reading List |
 | `Alt+R` | Toggle Reader Mode |
 | `Shift+Esc` | Open GBrowser Task Manager |
 | `Ctrl+F` | Find in page |
@@ -194,7 +192,7 @@ cargo build --release
 powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
 ```
 
-Outputs `dist\GBrowser-Setup-1.0.0-x64.exe` and `dist\gbrowser-portable-x64.exe`.
+Outputs `dist\GBrowser-Setup-2.0.0-x64.exe` and `dist\gbrowser-portable-x64.exe`.
 
 ## License
 
