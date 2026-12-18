@@ -51,7 +51,10 @@ pub fn show(
 
     let cy = rect.center().y;
     let chip = Rect::from_center_size(Pos2::new(rect.min.x + 10.0 + 12.0, cy), Vec2::splat(24.0));
-    let (icon, tint, tip) = if snap.is_https {
+    let idn_warn = crate::omnibox::is_suspicious_idn(&snap.site_host);
+    let (icon, tint, tip) = if idn_warn {
+        (Icon::Warn, p.warn, "Punycode / IDN domain: verify hostname carefully")
+    } else if snap.is_https {
         (Icon::Lock, p.secure, "Secure HTTPS connection")
     } else if snap.current_url.is_empty() {
         (Icon::Search, p.muted, "Search Google or type a URL")

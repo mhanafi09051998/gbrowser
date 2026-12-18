@@ -85,3 +85,16 @@ fn inspect_request_single_pass_actions() {
         RequestAction::Allow
     );
 }
+
+#[test]
+fn bench_privacy_classify() {
+    let engine = PrivacyEngine::new(true, true);
+    let page = "https://news.example.com/";
+    let start = std::time::Instant::now();
+    for _ in 0..5000 {
+        let _ = engine.inspect_request("https://ads.doubleclick.net/x.js", page, "script", false);
+    }
+    let ns = start.elapsed().as_nanos() / 5000;
+    println!("bench_privacy_classify: {ns} ns/op");
+    assert!(ns < 1_000_000);
+}

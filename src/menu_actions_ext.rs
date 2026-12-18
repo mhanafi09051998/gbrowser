@@ -123,6 +123,7 @@ impl BrowserApp {
                     Ok(n) => {
                         self.store = crate::storage::BrowserStore::load_default();
                         self.privacy.reload_now();
+                        self.refresh_cached_lists();
                         format!("Restored {n} profile files")
                     }
                     Err(e) => format!("Backup import failed: {e}"),

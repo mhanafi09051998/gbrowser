@@ -70,6 +70,9 @@ impl eframe::App for ShellApp {
         if self.eco_qos != Some(bg) {
             self.eco_qos = Some(bg);
             crate::memory::set_eco_qos(bg);
+            if bg {
+                crate::memory::trim_working_set();
+            }
         }
         self.app.window.update(&ctx);
         if ctx.input(|i| i.viewport().close_requested()) && !self.app.allow_close {

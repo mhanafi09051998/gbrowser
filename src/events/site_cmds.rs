@@ -42,6 +42,7 @@ impl BrowserApp {
                     Ok(()) => format!("Rule added: {}", rule.trim()),
                     Err(e) => e,
                 };
+                self.refresh_cached_lists();
                 self.toast = Some(Toast { text: msg, at: std::time::Instant::now() });
                 self.sync_ui();
             }
@@ -50,6 +51,7 @@ impl BrowserApp {
                     Ok(_) => "Custom filter list added".to_string(),
                     Err(e) => e,
                 };
+                self.refresh_cached_lists();
                 self.toast = Some(Toast { text: msg, at: std::time::Instant::now() });
                 self.sync_ui();
             }
@@ -120,6 +122,7 @@ impl BrowserApp {
                     self.open_panel = None;
                 } else {
                     self.open_panel = Some(panel);
+                    self.refresh_cached_lists();
                     if self.open_panel.as_deref() == Some("shields") {
                         self.refresh_cookie_count();
                     }

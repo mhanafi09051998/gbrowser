@@ -120,6 +120,9 @@ unsafe fn attach_request_filter(
                     source = uri.clone();
                 }
 
+                if uri.starts_with("http") {
+                    set_gpc_header(&request);
+                }
                 let is_document = ctx == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT;
                 match privacy.inspect_request(&uri, &source, kind, is_document) {
                     RequestAction::Block(_) => {
@@ -138,6 +141,16 @@ unsafe fn attach_request_filter(
             })),
             &mut token,
         );
+    }
+}
+
+unsafe fn set_gpc_header(request: &ICoreWebView2WebResourceRequest) {
+    unsafe {
+        if let Ok(headers) = request.Headers() {
+            let k = HSTRING::from("Sec-GPC");
+            let v = HSTRING::from("1");
+            let _ = headers.SetHeader(PCWSTR(k.as_ptr()), PCWSTR(v.as_ptr()));
+        }
     }
 }
 

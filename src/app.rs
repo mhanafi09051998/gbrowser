@@ -46,6 +46,10 @@ pub(crate) struct BrowserApp {
     pub(crate) task_mgr_open: bool,
     pub(crate) task_rows: Vec<crate::task_manager::ProcessRow>,
     pub(crate) mem_tick_count: u32,
+    pub(crate) detected_browsers: Vec<String>,
+    pub(crate) profiles: Vec<String>,
+    pub(crate) user_rules_count: usize,
+    pub(crate) custom_lists: Vec<String>,
     pub(crate) close_confirm_open: bool,
     pub(crate) allow_close: bool,
     pub(crate) shutdown_done: bool,
@@ -115,6 +119,13 @@ impl BrowserApp {
             task_mgr_open: false,
             task_rows: Vec::new(),
             mem_tick_count: 0,
+            detected_browsers: crate::importer::detect_browsers()
+                .into_iter()
+                .map(|b| b.name.to_string())
+                .collect(),
+            profiles: crate::storage::roots::list_profiles(),
+            user_rules_count: 0,
+            custom_lists: Vec::new(),
             close_confirm_open: false,
             allow_close: false,
             shutdown_done: false,
@@ -130,6 +141,7 @@ impl BrowserApp {
             vsess: crate::vault::session::Session::new(),
         };
 
+        app.refresh_cached_lists();
         memory::spawn_ticker(app.proxy.clone());
         #[cfg(debug_assertions)]
         crate::testhook::start(app.proxy.clone());
@@ -171,6 +183,21 @@ impl BrowserApp {
 
     pub(crate) fn take_pending_favicons(&mut self) -> Vec<(String, u32, u32, Vec<u8>)> {
         std::mem::take(&mut self.pending_favicons)
+    }
+
+    pub(crate) fn refresh_cached_lists(&mut self) {
+        self.detected_browsers = crate::importer::detect_browsers()
+            .into_iter()
+            .map(|b| b.name.to_string())
+            .collect();
+        self.profiles = crate::storage::roots::list_profiles();
+        self.user_rules_count = self
+            .privacy
+            .user_rules_text()
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .count();
+        self.custom_lists = self.privacy.custom_lists();
     }
 
     pub(crate) fn should_confirm_close(&self) -> bool {

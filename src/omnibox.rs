@@ -10,17 +10,52 @@ const TRACKING_PARAMS: &[&str] = &[
     "utm_term",
     "utm_content",
     "utm_id",
+    "utm_name",
+    "utm_reader",
+    "utm_pubreferrer",
+    "utm_swu",
     "fbclid",
     "gclid",
     "dclid",
+    "gbraid",
+    "wbraid",
     "msclkid",
     "mc_eid",
+    "mc_cid",
     "yclid",
+    "ysclid",
     "twclid",
+    "ttclid",
     "igshid",
+    "si",
+    "s_kwcid",
+    "s_cid",
     "_hsenc",
     "_hsmi",
+    "mkt_tok",
+    "vero_id",
+    "wickedid",
+    "oly_enc_id",
+    "oly_anon_id",
+    "rb_clickid",
+    "ref_src",
+    "ref_url",
+    "spm",
+    "scm",
+    "trk",
+    "trkinfo",
+    "zanpid",
+    "sccid",
+    "ml_subscriber",
+    "ml_subscriber_hash",
+    "pk_campaign",
+    "pk_kwd",
 ];
+
+pub fn is_suspicious_idn(host: &str) -> bool {
+    host.split('.')
+        .any(|label| label.to_ascii_lowercase().starts_with("xn--"))
+}
 
 #[cfg(windows)]
 pub fn newtab_internal_url() -> &'static str {
@@ -236,92 +271,5 @@ fn looks_like_domain(host: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn resolves_search_queries_to_google() {
-        let out = resolve_input("rust webview2 tutorial", true, true);
-        assert_eq!(
-            out,
-            "https://www.google.com/search?q=rust+webview2+tutorial"
-        );
-    }
-
-    #[test]
-    fn resolves_bangs_and_custom_engine() {
-        assert_eq!(
-            resolve_input("!gh webview2", true, true),
-            "https://github.com/search?q=webview2"
-        );
-        assert_eq!(
-            resolve_input_with_engine(
-                "rust lang",
-                true,
-                true,
-                &crate::storage::SearchEngine::DuckDuckGo
-            ),
-            "https://duckduckgo.com/?q=rust+lang"
-        );
-    }
-
-    #[test]
-    fn resolves_bare_domain_to_https() {
-        assert_eq!(
-            resolve_input("rust-lang.org", true, true),
-            "https://rust-lang.org/"
-        );
-        assert_eq!(
-            resolve_input("github.com/rust-lang/rust", true, true),
-            "https://github.com/rust-lang/rust"
-        );
-    }
-
-    #[test]
-    fn preserves_http_for_localhost_and_private_ips() {
-        assert_eq!(
-            resolve_input("localhost:3000", true, true),
-            "http://localhost:3000/"
-        );
-        assert_eq!(
-            resolve_input("http://127.0.0.1:8080/api", true, true),
-            "http://127.0.0.1:8080/api"
-        );
-        assert_eq!(
-            resolve_input("http://192.168.1.10/status", true, true),
-            "http://192.168.1.10/status"
-        );
-    }
-
-    #[test]
-    fn upgrades_public_http_when_https_only_enabled() {
-        assert_eq!(
-            resolve_input("http://example.com/docs", true, true),
-            "https://example.com/docs"
-        );
-        assert_eq!(
-            resolve_input("http://example.com/docs", false, true),
-            "http://example.com/docs"
-        );
-    }
-
-    #[test]
-    fn strips_tracking_query_params_only() {
-        let input = "https://example.com/page?id=42&utm_source=x&fbclid=abc&lang=en";
-        assert_eq!(
-            sanitize_navigation_url(input, true, true),
-            Some("https://example.com/page?id=42&lang=en".to_string())
-        );
-        assert_eq!(
-            sanitize_navigation_url("https://example.com/page?id=42", true, true),
-            None
-        );
-    }
-
-    #[test]
-    fn recognizes_internal_newtab() {
-        assert!(is_internal_newtab("gbrowser://newtab"));
-        assert!(is_internal_newtab(newtab_internal_url()));
-        assert_eq!(resolve_input("", true, true), newtab_internal_url());
-    }
-}
+#[path = "omnibox_tests.rs"]
+mod tests;

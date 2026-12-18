@@ -92,7 +92,7 @@ impl BrowserApp {
             show_bookmarks_bar: self.store.state.show_bookmarks_bar,
             speed_dials: self.store.state.speed_dials.clone(),
             search_engine: self.store.state.search_engine.clone(),
-            profiles: crate::storage::roots::list_profiles(),
+            profiles: self.profiles.clone(),
             active_profile: crate::storage::roots::active_profile().map(str::to_string),
             find_match: self.find_match,
             qr_open: self.qr_open,
@@ -108,8 +108,8 @@ impl BrowserApp {
             } else {
                 Vec::new()
             },
-            user_rules_count: self.privacy.user_rules_text().lines().filter(|l| !l.trim().is_empty()).count(),
-            custom_lists: self.privacy.custom_lists(),
+            user_rules_count: self.user_rules_count,
+            custom_lists: self.custom_lists.clone(),
             site_perms: self
                 .store
                 .state
@@ -138,10 +138,7 @@ impl BrowserApp {
             close_confirm_open: self.close_confirm_open,
             active_downloads: self.active_downloads(),
             downloads: self.downloads.items.clone(),
-            detected_browsers: crate::importer::detect_browsers()
-                .into_iter()
-                .map(|b| b.name.to_string())
-                .collect(),
+            detected_browsers: self.detected_browsers.clone(),
             staged_update_version: crate::updater::staged_version(),
             can_reopen_tab: !self.closed_tabs.is_empty(),
             split_tab_id: self.split_tab_id,

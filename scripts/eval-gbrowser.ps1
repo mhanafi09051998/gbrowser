@@ -26,7 +26,7 @@ try {
 
   # D3: Hot-path zero disk I/O + bench_* + release binary size (15 pts)
   $uiSync = Get-Content src\ui_sync.rs -Raw
-  if ($uiSync -notmatch 'detect_browsers|list_profiles|user_rules_text|custom_lists') {
+  if ($uiSync -notmatch 'detect_browsers|list_profiles|privacy\.user_rules_text|privacy\.custom_lists') {
     $d3 += 5.0
   }
   if (-not $SkipReleaseBuild) {

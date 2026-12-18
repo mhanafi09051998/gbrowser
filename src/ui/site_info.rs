@@ -71,6 +71,9 @@ pub fn show(
                 };
                 let conn_col = if snap.is_https { p.secure } else { p.muted };
                 ui.label(RichText::new(conn_lbl).size(12.0).color(conn_col));
+                if crate::omnibox::is_suspicious_idn(&snap.site_host) {
+                    ui.label(RichText::new("Warning: Punycode (IDN) hostname").size(11.5).color(p.warn));
+                }
 
                 if !snap.site_host.is_empty() {
                     ui.add_space(10.0);
