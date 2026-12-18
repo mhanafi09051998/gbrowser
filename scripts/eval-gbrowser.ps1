@@ -52,7 +52,7 @@ try {
   $fp = Get-Content src\privacy\fingerprint.rs -Raw
   if ($shields -match 'Sec-GPC') { $d4 += 2.0 }
   if ($fp -match 'globalPrivacyControl') { $d4 += 2.0 }
-  $uiAll = (Get-ChildItem src\ui -Recurse -File | ForEach-Object { Get-Content $_.FullName -Raw }) -join "`n"
+  $uiAll = (Get-ChildItem src\ui -Recurse -File | ForEach-Object { Get-Content $_.FullName -Raw -Encoding UTF8 }) -join "`n"
   if ($omni -match 'fn is_suspicious_idn' -and $uiAll -match 'is_suspicious_idn|Punycode') { $d4 += 3.0 }
   $allSrc = (Get-ChildItem src -Recurse -File | ForEach-Object { Get-Content $_.FullName -Raw }) -join "`n"
   if ($allSrc -match 'doh_mode' -and $allSrc -match 'proxy_server' -and $allSrc -match 'block_webrtc_leak' -and $allSrc -match 'StartElementPicker' -and $allSrc -match 'SetSitePermission' -and $allSrc -match 'add_custom_list') {
@@ -99,7 +99,7 @@ try {
   $fullKeys = ($keys -match 'Key::Comma' -and $win -match '0xBC') -and ($keys -match 'Key::S' -and $win -match '0x53') -and ($keys -match 'Key::R' -and $win -match '0x52') -and ($keys -match 'Key::Escape' -and $win -match '0x1B') -and ($keys -match 'AddReadingItem|Alt.*D' -and $win -match 'AddReadingItem|0x44')
   if ($fullKeys) { $d8 += 3.0 } else { $d8 += 1.5 }
   if ($allSrc -match 'RenameTabGroup' -and $allSrc -match 'CycleTabGroupColor') { $d8 += 1.0 }
-  $readme = Get-Content README.md -Raw
+  $readme = Get-Content README.md -Raw -Encoding UTF8
   $em = [char]0x2014
   if (-not $readme.Contains($em) -and -not $uiAll.Contains($em)) { $d8 += 1.0 }
 

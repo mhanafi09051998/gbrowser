@@ -83,6 +83,8 @@ pub fn attach_windows_hooks(
                     }
                 } else if !ctrl && shift && !alt && vkey == 0x1B {
                     Some(ShortcutAction::Menu(crate::ui::UiCommand::ToggleTaskManager)) // Shift+Esc
+                } else if alt && shift && !ctrl && vkey == 0x44 {
+                    Some(ShortcutAction::Menu(crate::ui::UiCommand::AddReadingItem))    // Alt+Shift+D
                 } else if alt && !ctrl && !shift && vkey == 0x52 {
                     Some(ShortcutAction::Menu(crate::ui::UiCommand::ToggleReaderMode))  // Alt+R
                 } else if !ctrl && !alt && vkey == u32::from(VK_F5.0) {

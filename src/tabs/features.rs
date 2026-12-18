@@ -108,6 +108,26 @@ impl BrowserApp {
         }
         opened
     }
+
+    pub(crate) fn cycle_tab_group_color(&mut self, id: &str) {
+        if let Some(g) = self.store.state.tab_groups.iter_mut().find(|g| g.id == id) {
+            g.color = (g.color + 1) % 5;
+            self.store.save();
+            self.sync_ui();
+        }
+    }
+
+    pub(crate) fn rename_tab_group(&mut self, id: &str, name: &str) {
+        let clean = name.trim();
+        if clean.is_empty() {
+            return;
+        }
+        if let Some(g) = self.store.state.tab_groups.iter_mut().find(|g| g.id == id) {
+            g.name = clean.to_string();
+            self.store.save();
+            self.sync_ui();
+        }
+    }
 }
 
 pub(crate) fn find_js(text: &str, backwards: bool) -> String {

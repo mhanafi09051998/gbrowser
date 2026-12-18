@@ -121,6 +121,9 @@ pub fn handle(ctx: &Context, snap: &UiSnapshot, st: &mut UiState, cmds: &mut Vec
         if i.consume_key(Modifiers::CTRL, Key::Comma) {
             cmds.push(UiCommand::TogglePanel { panel: "settings".into() });
         }
+        if i.consume_key(Modifiers::ALT | Modifiers::SHIFT, Key::D) {
+            cmds.push(UiCommand::AddReadingItem);
+        }
         if i.consume_key(Modifiers::ALT, Key::R) {
             cmds.push(UiCommand::ToggleReaderMode);
         }

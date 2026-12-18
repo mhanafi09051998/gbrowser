@@ -168,6 +168,8 @@ pub enum UiCommand {
     CreateWorkspace,
     CreateTabGroup { tab_id: u64 },
     ToggleGroupCollapse { id: String },
+    CycleTabGroupColor { id: String },
+    RenameTabGroup { id: String, name: String },
     HibernateInactiveTabs,
     CopyCleanUrl { url: String },
     ToggleCommandPalette,

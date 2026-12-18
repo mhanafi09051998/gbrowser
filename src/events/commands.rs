@@ -50,6 +50,8 @@ impl BrowserApp {
             UiCommand::CreateWorkspace => self.create_workspace(),
             UiCommand::CreateTabGroup { tab_id } => self.create_tab_group(tab_id),
             UiCommand::ToggleGroupCollapse { id } => self.toggle_group_collapse(&id),
+            UiCommand::CycleTabGroupColor { id } => self.cycle_tab_group_color(&id),
+            UiCommand::RenameTabGroup { id, name } => self.rename_tab_group(&id, &name),
             UiCommand::HibernateInactiveTabs => {
                 let n = self.hibernate_inactive_tabs();
                 self.toast = Some(Toast {

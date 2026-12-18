@@ -205,8 +205,49 @@ pub fn show(
                     }
                 });
 
-            // Workspaces footer
+            // Workspaces & Tab Groups footer
             ui.add_space(6.0);
+            if !collapsed && !snap.tab_groups.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.add_space(6.0);
+                    for g in &snap.tab_groups {
+                        let c = group_color(g.color);
+                        if ui.add(egui::Button::new(RichText::new("\u{25cf}").color(c)).small())
+                            .on_hover_cursor(CursorIcon::PointingHand)
+                            .on_hover_text("Cycle group color")
+                            .clicked()
+                        {
+                            cmds.push(UiCommand::CycleTabGroupColor { id: g.id.clone() });
+                        }
+                        let is_editing = st.group_editing.as_ref().is_some_and(|(gid, _)| gid == &g.id);
+                        if is_editing {
+                            let mut finish = false;
+                            if let Some((ref gid, ref mut buf)) = st.group_editing {
+                                let r = ui.add(egui::TextEdit::singleline(buf).desired_width(72.0));
+                                if r.lost_focus() {
+                                    if !buf.trim().is_empty() {
+                                        cmds.push(UiCommand::RenameTabGroup { id: gid.clone(), name: buf.trim().to_string() });
+                                    }
+                                    finish = true;
+                                }
+                            }
+                            if finish {
+                                st.group_editing = None;
+                            }
+                        } else {
+                            let resp = ui.add(egui::Button::new(RichText::new(&g.name).size(11.0)).small())
+                                .on_hover_cursor(CursorIcon::PointingHand)
+                                .on_hover_text("Click to collapse · Right-click to rename");
+                            if resp.clicked() {
+                                cmds.push(UiCommand::ToggleGroupCollapse { id: g.id.clone() });
+                            } else if resp.secondary_clicked() {
+                                st.group_editing = Some((g.id.clone(), g.name.clone()));
+                            }
+                        }
+                    }
+                });
+                ui.add_space(4.0);
+            }
             if !collapsed {
                 ui.horizontal_wrapped(|ui| {
                     ui.add_space(6.0);
