@@ -2,12 +2,13 @@ use crate::omnibox;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub mod roots;
 mod merge;
 
 const MAX_HISTORY_ENTRIES: usize = 500;
+const FLUSH_DEBOUNCE: Duration = Duration::from_secs(2);
 
 fn default_true() -> bool {
     true
@@ -54,6 +55,14 @@ impl Default for PrivacySettings {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SessionTab {
+    pub title: String,
+    pub url: String,
+    #[serde(default)]
+    pub pinned: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StoredState {
     pub bookmarks: Vec<Bookmark>,
@@ -63,6 +72,14 @@ pub struct StoredState {
     pub theme: String,
     #[serde(default = "default_true")]
     pub memory_saver: bool,
+    #[serde(default = "default_true")]
+    pub confirm_on_close: bool,
+    #[serde(default = "default_true")]
+    pub restore_session: bool,
+    #[serde(default)]
+    pub session_tabs: Vec<SessionTab>,
+    #[serde(default)]
+    pub session_active: usize,
 }
 
 impl Default for StoredState {
@@ -73,6 +90,10 @@ impl Default for StoredState {
             privacy: PrivacySettings::default(),
             theme: default_theme(),
             memory_saver: true,
+            confirm_on_close: true,
+            restore_session: true,
+            session_tabs: Vec::new(),
+            session_active: 0,
         }
     }
 }
@@ -82,6 +103,8 @@ pub struct BrowserStore {
     pub state: StoredState,
     /// What this process last read from or wrote to disk; the base for merging.
     baseline: StoredState,
+    dirty: bool,
+    dirty_since: Option<Instant>,
 }
 
 impl BrowserStore {
@@ -97,6 +120,8 @@ impl BrowserStore {
             path,
             baseline: state.clone(),
             state,
+            dirty: false,
+            dirty_since: None,
         }
     }
 
@@ -118,8 +143,22 @@ impl BrowserStore {
         if fs::write(&tmp, json).is_ok() && fs::rename(&tmp, &self.path).is_ok() {
             self.baseline = merged.clone();
             self.state = merged;
+            self.dirty = false;
+            self.dirty_since = None;
         } else {
             let _ = fs::remove_file(&tmp);
+        }
+    }
+
+    pub fn flush_if_due(&mut self) {
+        if self.dirty && self.dirty_since.is_some_and(|t| t.elapsed() >= FLUSH_DEBOUNCE) {
+            self.save();
+        }
+    }
+
+    pub fn flush(&mut self) {
+        if self.dirty {
+            self.save();
         }
     }
 
@@ -188,7 +227,8 @@ impl BrowserStore {
             if first.url == url {
                 first.title = clean_title;
                 first.visited_at = unix_now();
-                self.save();
+                self.dirty = true;
+                self.dirty_since.get_or_insert_with(Instant::now);
                 return;
             }
         }
@@ -203,7 +243,8 @@ impl BrowserStore {
         if self.state.history.len() > MAX_HISTORY_ENTRIES {
             self.state.history.truncate(MAX_HISTORY_ENTRIES);
         }
-        self.save();
+        self.dirty = true;
+        self.dirty_since.get_or_insert_with(Instant::now);
     }
 
     pub fn clear_history(&mut self) {

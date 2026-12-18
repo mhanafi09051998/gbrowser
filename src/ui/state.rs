@@ -1,7 +1,7 @@
 //! UI-local state that never leaves the front-end (text fields, scroll offsets, animations).
 use super::newtab_fx::Fx;
 use super::UiSnapshot;
-use eframe::egui::{self, Rect};
+use eframe::egui::{self, Pos2, Rect};
 use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -15,6 +15,10 @@ pub enum FocusReq {
 pub struct UiState {
     pub omni: String,
     pub omni_focus_at: Option<Instant>,
+    pub omni_rect: Option<Rect>,
+    pub omni_sel: Option<usize>,
+    pub omni_popup_open: bool,
+    pub omni_popup_dismissed: bool,
     pub focus: FocusReq,
     pub side_filter: String,
     pub side_panel_seen: Option<String>,
@@ -28,6 +32,8 @@ pub struct UiState {
     pub menu_focus_seen: bool,
     pub menu_closed_at: Option<Instant>,
     pub menu_was_open: bool,
+    pub tab_menu: Option<(u64, Pos2)>,
+    pub tab_menu_focus_seen: bool,
     pub strip_scroll: f32,
     pub last_active_tab: u64,
     pub fx: Fx,
@@ -42,6 +48,10 @@ impl Default for UiState {
         Self {
             omni: String::new(),
             omni_focus_at: None,
+            omni_rect: None,
+            omni_sel: None,
+            omni_popup_open: false,
+            omni_popup_dismissed: false,
             focus: FocusReq::None,
             side_filter: String::new(),
             side_panel_seen: None,
@@ -55,6 +65,8 @@ impl Default for UiState {
             menu_focus_seen: false,
             menu_closed_at: None,
             menu_was_open: false,
+            tab_menu: None,
+            tab_menu_focus_seen: false,
             strip_scroll: 0.0,
             last_active_tab: 0,
             fx: Fx::default(),

@@ -21,16 +21,20 @@ pub fn show(
     cmds: &mut Vec<UiCommand>,
 ) {
     let id = omnibox_id();
+    st.omni_rect = Some(rect);
     let focused = ui.memory(|m| m.has_focus(id));
     if focused {
         st.omni_focus_at = Some(Instant::now());
-    } else if st.omni != snap.current_url {
+    } else if !st.omni_popup_open && st.omni != snap.current_url {
         st.omni.clone_from(&snap.current_url);
+        st.omni_sel = None;
     }
     let want_focus = st.focus == FocusReq::Omnibox;
     if want_focus {
         ui.memory_mut(|m| m.request_focus(id));
         st.focus = FocusReq::None;
+        st.omni_popup_dismissed = false;
+        st.omni_sel = None;
     }
 
     let hovered = ui.rect_contains_pointer(rect);
@@ -102,6 +106,32 @@ pub fn show(
             },
         )
         .inner;
+    if out.response.changed() {
+        st.omni_popup_dismissed = false;
+        st.omni_sel = None;
+    }
+    let suggestions = if focused && !st.omni_popup_dismissed {
+        super::omnibox_popup::rank_suggestions(&st.omni, snap)
+    } else {
+        Vec::new()
+    };
+    if focused && !suggestions.is_empty() {
+        st.omni_popup_open = true;
+        if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown)) {
+            st.omni_sel = Some(match st.omni_sel {
+                None => 0,
+                Some(idx) => (idx + 1) % suggestions.len(),
+            });
+        }
+        if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowUp)) {
+            st.omni_sel = Some(match st.omni_sel {
+                None | Some(0) => suggestions.len() - 1,
+                Some(idx) => idx - 1,
+            });
+        }
+    } else if !focused && !st.omni_popup_open {
+        st.omni_sel = None;
+    }
     if want_focus {
         let mut state = out.state.clone();
         let len = st.omni.chars().count();
@@ -110,10 +140,27 @@ pub fn show(
     }
     let enter = ui.input(|i| i.key_pressed(Key::Enter));
     if out.response.lost_focus() && enter {
-        cmds.push(UiCommand::Navigate { input: st.omni.clone() });
+        if let Some(sel_idx) = st.omni_sel.filter(|&i| i < suggestions.len()) {
+            let item = &suggestions[sel_idx];
+            match item.tab_id {
+                Some(tid) => cmds.push(UiCommand::SwitchTab { id: tid }),
+                None => cmds.push(UiCommand::Navigate { input: item.url.clone() }),
+            }
+        } else {
+            cmds.push(UiCommand::Navigate { input: st.omni.clone() });
+        }
+        st.omni_popup_dismissed = true;
+        st.omni_popup_open = false;
+        st.omni_sel = None;
     } else if focused && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-        st.omni.clone_from(&snap.current_url);
-        ui.memory_mut(|m| m.surrender_focus(id));
+        if st.omni_popup_open {
+            st.omni_popup_dismissed = true;
+            st.omni_popup_open = false;
+            st.omni_sel = None;
+        } else {
+            st.omni.clone_from(&snap.current_url);
+            ui.memory_mut(|m| m.surrender_focus(id));
+        }
     }
     if star_clicked {
         cmds.push(UiCommand::ToggleBookmark);

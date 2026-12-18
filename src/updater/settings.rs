@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const CHECK_INTERVAL_SECS: u64 = 24 * 3600;
+pub const CHECK_INTERVAL_SECS: u64 = 2 * 3600;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct UpdateSettings {
@@ -50,6 +50,10 @@ pub fn save(s: &UpdateSettings) {
 
 pub fn is_due(s: &UpdateSettings, now: u64) -> bool {
     s.auto_check && now.saturating_sub(s.last_check) >= CHECK_INTERVAL_SECS
+}
+
+pub fn is_auto_enabled() -> bool {
+    load().auto_check
 }
 
 #[cfg(test)]

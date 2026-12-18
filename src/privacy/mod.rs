@@ -18,6 +18,13 @@ pub enum Category {
     Malware,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RequestAction {
+    Block(Category),
+    StripCookie,
+    Allow,
+}
+
 #[derive(Debug, Clone, Copy, Default, serde::Serialize)]
 pub struct ShieldCounts {
     pub ads: u64,
@@ -236,10 +243,50 @@ impl PrivacyEngine {
     }
 
     /// Checks a sub-resource request and updates the counters when it is blocked.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn check_request(&self, url: &str, source: &str, kind: &str) -> Option<Category> {
         let category = self.classify_request(url, source, kind)?;
         self.record(category);
         Some(category)
+    }
+
+    /// Single-pass inspection for network requests: checks ad/tracker/malware blocking and
+    /// third-party cookie stripping in one pass so `Request::new` and site lookup run once.
+    pub fn inspect_request(
+        &self,
+        url: &str,
+        source: &str,
+        kind: &str,
+        is_document: bool,
+    ) -> RequestAction {
+        let site_allowed = self.site_allowed(source);
+        let shields = self.block_ads_trackers() && !site_allowed;
+        let cookies = cookie_policy::blocking() && !site_allowed;
+        if !shields && !cookies {
+            return RequestAction::Allow;
+        }
+        let Ok(parsed) = Url::parse(url) else {
+            return RequestAction::Allow;
+        };
+        if !matches!(parsed.scheme(), "http" | "https") {
+            return RequestAction::Allow;
+        }
+        let (cat, third_party) = self.current().classify_with_third_party(url, source, kind);
+        if shields {
+            if let Some(category) = cat {
+                self.record(category);
+                return RequestAction::Block(category);
+            }
+            if is_document {
+                self.record_fingerprint();
+                return RequestAction::Allow;
+            }
+        }
+        if !is_document && third_party {
+            RequestAction::StripCookie
+        } else {
+            RequestAction::Allow
+        }
     }
 
     #[cfg(test)]
@@ -247,12 +294,19 @@ impl PrivacyEngine {
         self.classify_request(raw_url, raw_url, "document").is_some()
     }
 
+    #[cfg(test)]
     pub fn check_and_record_block(&self, raw_url: &str) -> bool {
         self.check_request(raw_url, raw_url, "document").is_some()
     }
 
-    pub fn is_third_party(&self, url: &str, source: &str) -> bool {
-        engine::is_third_party(url, source)
+    #[cfg(not(test))]
+    pub fn check_and_record_block(&self, raw_url: &str) -> bool {
+        if let Some(cat) = self.classify_request(raw_url, raw_url, "document") {
+            self.record(cat);
+            true
+        } else {
+            false
+        }
     }
 
     pub fn cosmetic_script(&self, page_url: &str) -> Option<String> {

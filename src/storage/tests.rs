@@ -114,3 +114,34 @@ fn corrupt_file_is_backed_up_not_lost() {
     let _ = fs::remove_file(&path);
     let _ = fs::remove_file(&bak);
 }
+
+#[test]
+fn defaults_session_and_debounced_flush() {
+    let path = temp_store_path("session");
+    let _ = fs::remove_file(&path);
+
+    let mut store = BrowserStore::load_from(path.clone());
+    assert!(store.state.confirm_on_close);
+    assert!(store.state.restore_session);
+
+    store.record_visit("Example", "https://example.com/");
+    assert!(!path.exists(), "record_visit should be debounced");
+    store.flush();
+    assert!(path.exists(), "flush should persist dirty history");
+
+    store.state.confirm_on_close = false;
+    store.state.session_tabs = vec![
+        SessionTab { title: "Docs".into(), url: "https://docs.rs/".into(), pinned: true },
+        SessionTab { title: "Rust".into(), url: "https://www.rust-lang.org/".into(), pinned: false },
+    ];
+    store.state.session_active = 1;
+    store.save();
+
+    let reloaded = BrowserStore::load_from(path.clone());
+    assert!(!reloaded.state.confirm_on_close);
+    assert_eq!(reloaded.state.session_tabs.len(), 2);
+    assert!(reloaded.state.session_tabs[0].pinned);
+    assert_eq!(reloaded.state.session_active, 1);
+
+    let _ = fs::remove_file(&path);
+}

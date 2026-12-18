@@ -102,6 +102,47 @@ impl HostSet {
         }
     }
 
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let total = 8 + 12 + (self.hosts.len() + self.hosts_3p.len() + self.urls.len()) * 8;
+        let mut out = Vec::with_capacity(total);
+        out.extend_from_slice(b"GBHS\x01\x00\x00\x00");
+        for slice in [&self.hosts, &self.hosts_3p, &self.urls] {
+            out.extend_from_slice(&(slice.len() as u32).to_le_bytes());
+        }
+        for slice in [&self.hosts, &self.hosts_3p, &self.urls] {
+            for &v in slice {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        out
+    }
+
+    pub fn from_bytes(data: &[u8]) -> Option<Self> {
+        if data.len() < 20 || &data[..8] != b"GBHS\x01\x00\x00\x00" {
+            return None;
+        }
+        let n1 = u32::from_le_bytes(data[8..12].try_into().ok()?) as usize;
+        let n2 = u32::from_le_bytes(data[12..16].try_into().ok()?) as usize;
+        let n3 = u32::from_le_bytes(data[16..20].try_into().ok()?) as usize;
+        let expected = 20usize.checked_add(n1.checked_add(n2)?.checked_add(n3)?.checked_mul(8)?)?;
+        if data.len() != expected {
+            return None;
+        }
+        let mut pos = 20;
+        let mut read_vec = |n: usize| -> Vec<u64> {
+            let end = pos + n * 8;
+            let (chunks, _) = data[pos..end].as_chunks::<8>();
+            let v = chunks.iter().copied().map(u64::from_le_bytes).collect();
+            pos = end;
+            v
+        };
+        Some(Self {
+            hosts: read_vec(n1),
+            hosts_3p: read_vec(n2),
+            urls: read_vec(n3),
+        })
+    }
+
     /// `third_party` is evaluated lazily: it is only needed when a `$3p` host rule exists.
     pub fn matches(&self, url: &str, third_party: impl Fn() -> bool) -> bool {
         if self.hosts.is_empty() && self.urls.is_empty() && self.hosts_3p.is_empty() {
@@ -199,5 +240,18 @@ mod tests {
         let (s, rest) = set("evil.example\n", false, false);
         assert!(!s.matches("https://evil.example/", || false));
         assert!(rest.contains("evil.example"));
+    }
+
+    #[test]
+    fn binary_roundtrip_and_invalid_rejected() {
+        let (s, _) = set("evil.example\n||t.com^\n||ad.example^$3p\n||m.io/a/b^$all\n", true, true);
+        let bytes = s.to_bytes();
+        let decoded = HostSet::from_bytes(&bytes).expect("valid hostset cache");
+        assert!(decoded.matches("https://cdn.evil.example/x", || false));
+        assert!(decoded.matches("https://sub.ad.example/x", || true));
+        assert!(decoded.matches("https://m.io/a/b?k=1", || false));
+        assert!(!decoded.matches("https://safe.example/", || false));
+        assert!(HostSet::from_bytes(&bytes[..bytes.len() - 1]).is_none());
+        assert!(HostSet::from_bytes(b"BAD").is_none());
     }
 }

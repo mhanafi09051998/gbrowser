@@ -63,6 +63,10 @@ impl Win {
         self.ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(on));
     }
 
+    pub fn close(&self) {
+        self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
     /// Gives keyboard focus back to the main window (it can be stuck in a hidden page webview).
     pub fn focus(&self) {
         use windows::Win32::Foundation::HWND;

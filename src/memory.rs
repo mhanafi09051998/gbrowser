@@ -28,7 +28,7 @@ pub fn is_private_launch() -> bool {
 /// and it must never depend on a persisted setting (WebView2 refuses mismatched environments).
 /// The memory saver is applied at runtime only (see `sleep_view` and `memory_tick`).
 pub fn browser_args() -> String {
-    "--disable-features=msWebOOUI,msPdfOOUI,BackForwardCache,Prerender2,NoStatePrefetch".to_string()
+    "--disable-features=msWebOOUI,msPdfOOUI,Prerender2,NoStatePrefetch --disable-background-networking --disable-component-update --disable-domain-reliability --disable-breakpad --enable-gpu-rasterization --enable-zero-copy".to_string()
 }
 
 #[cfg(windows)]
@@ -154,7 +154,7 @@ impl BrowserApp {
                 let Some(wv) = tab.webview.as_ref() else {
                     continue;
                 };
-                if tab.id == active || tab.loading || tab.capture || tab.downloads > 0 {
+                if tab.id == active || tab.pinned || tab.loading || tab.capture || tab.downloads > 0 {
                     continue;
                 }
                 let idle = tab.last_active.elapsed();
@@ -178,13 +178,27 @@ impl BrowserApp {
                 changed |= self.try_sleep_tab(id);
             }
         }
-        self.sample_tab_memory();
-        if changed {
+        let mut audio_changed = false;
+        for tab in self.tabs.iter_mut() {
+            let now_audio = if !tab.sleeping {
+                tab.webview.as_ref().is_some_and(playing_audio)
+            } else {
+                false
+            };
+            if tab.playing_audio != now_audio {
+                tab.playing_audio = now_audio;
+                audio_changed = true;
+            }
+        }
+        if self.menu_open {
+            self.sample_tab_memory();
+        }
+        if changed || audio_changed {
             self.sync_ui();
         }
     }
 
-    fn sample_tab_memory(&self) {
+    pub(crate) fn sample_tab_memory(&self) {
         for tab in self.tabs.iter().filter(|t| !t.sleeping) {
             let Some(wv) = tab.webview.as_ref() else {
                 continue;
@@ -219,6 +233,7 @@ impl BrowserApp {
     pub(crate) fn shutdown(&mut self) {
         self.vault_shutdown();
         self.clear_cookies_if_configured();
+        self.store.flush();
         self.store.save();
         if self.private {
             self.tabs.clear();

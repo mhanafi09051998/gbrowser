@@ -44,3 +44,19 @@ pub fn is_playing_audio(webview: &WebView) -> bool {
         c.IsDocumentPlayingAudio(&mut playing).is_ok() && playing.as_bool()
     }
 }
+
+pub fn set_muted(webview: &WebView, muted: bool) {
+    let core = webview.webview();
+    unsafe {
+        if let Ok(c) = core.cast::<ICoreWebView2_8>() {
+            let _ = c.SetIsMuted(muted);
+        }
+    }
+}
+
+pub fn open_devtools(webview: &WebView) {
+    let core = webview.webview();
+    unsafe {
+        let _ = core.OpenDevToolsWindow();
+    }
+}

@@ -7,7 +7,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 };
 use webview2_com::AcceleratorKeyPressedEventHandler;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VK_CONTROL, VK_F5, VK_LEFT, VK_MENU, VK_RIGHT,
+    GetKeyState, VK_CONTROL, VK_F12, VK_F5, VK_LEFT, VK_MENU, VK_RIGHT, VK_SHIFT, VK_TAB,
 };
 use wry::{WebView, WebViewExtWindows};
 
@@ -40,9 +40,18 @@ pub fn attach_windows_hooks(
                 let mut vkey = 0u32;
                 args.VirtualKey(&mut vkey)?;
                 let ctrl = (GetKeyState(i32::from(VK_CONTROL.0)) as u16 & 0x8000) != 0;
+                let shift = (GetKeyState(i32::from(VK_SHIFT.0)) as u16 & 0x8000) != 0;
                 let alt = (GetKeyState(i32::from(VK_MENU.0)) as u16 & 0x8000) != 0;
 
-                let action = if ctrl && !alt {
+                let action = if ctrl && shift && !alt {
+                    match vkey {
+                        0x54 => Some(ShortcutAction::ReopenClosedTab),          // Ctrl+Shift+T
+                        0x52 => Some(ShortcutAction::Reload),                   // Ctrl+Shift+R
+                        0x49 => Some(ShortcutAction::OpenDevTools),             // Ctrl+Shift+I
+                        v if v == u32::from(VK_TAB.0) => Some(ShortcutAction::PrevTab),
+                        _ => None,
+                    }
+                } else if ctrl && !shift && !alt {
                     match vkey {
                         0x54 => Some(ShortcutAction::NewTab),                   // T
                         0x57 => Some(ShortcutAction::CloseActiveTab),           // W
@@ -51,10 +60,15 @@ pub fn attach_windows_hooks(
                         0x44 => Some(ShortcutAction::ToggleBookmark),           // D
                         0x42 => Some(ShortcutAction::TogglePanel("bookmarks")), // B
                         0x48 => Some(ShortcutAction::TogglePanel("history")),   // H
+                        0x4D => Some(ShortcutAction::MuteActiveTab),            // M
+                        0x31..=0x39 => Some(ShortcutAction::SwitchTabIndex((vkey - 0x31) as usize)),
+                        v if v == u32::from(VK_TAB.0) => Some(ShortcutAction::NextTab),
                         _ => None,
                     }
                 } else if !ctrl && !alt && vkey == u32::from(VK_F5.0) {
                     Some(ShortcutAction::Reload)
+                } else if !ctrl && !alt && vkey == u32::from(VK_F12.0) {
+                    Some(ShortcutAction::OpenDevTools)
                 } else if alt && !ctrl && vkey == u32::from(VK_LEFT.0) {
                     Some(ShortcutAction::Back)
                 } else if alt && !ctrl && vkey == u32::from(VK_RIGHT.0) {

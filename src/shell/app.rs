@@ -59,10 +59,20 @@ impl eframe::App for ShellApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.app.window.update(&ctx);
+        if ctx.input(|i| i.viewport().close_requested()) && !self.app.allow_close {
+            if self.app.should_confirm_close() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.app.open_close_confirm();
+            } else {
+                self.app.prepare_exit();
+                self.app.allow_close = true;
+            }
+        }
         while let Ok(ev) = self.rx.try_recv() {
             self.app.handle_user_event(ev);
         }
         self.app.vault_tick(&ctx);
+        self.app.store.flush_if_due();
         self.app.flush_blocked_if_due();
         if let Some(deadline) = self.app.blocked_wakeup() {
             ctx.request_repaint_after(deadline.saturating_duration_since(Instant::now()));
@@ -110,7 +120,7 @@ impl eframe::App for ShellApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        self.app.shutdown();
+        self.app.prepare_exit();
         self.app.tabs.clear();
     }
 }

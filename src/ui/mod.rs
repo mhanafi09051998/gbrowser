@@ -4,15 +4,18 @@ mod addons;
 mod addressbar;
 mod banner;
 mod chrome;
+mod close_dialog;
 mod cookies;
 mod clock;
 mod dials;
 mod findbar;
+mod icons;
 mod keys;
 mod menu;
 mod menu_items;
 mod newtab;
 mod newtab_fx;
+mod omnibox_popup;
 mod shields;
 mod sidebar;
 mod sidebar_lists;
@@ -22,7 +25,6 @@ pub mod theme;
 mod toolbar;
 mod vault;
 mod widgets;
-pub mod icons;
 
 pub use state::{FocusReq, UiState};
 
@@ -49,6 +51,9 @@ pub struct TabSummary {
     pub title: String,
     pub url: String,
     pub loading: bool,
+    pub pinned: bool,
+    pub muted: bool,
+    pub playing_audio: bool,
     pub state: TabState,
     pub mem_mb: Option<u64>,
 }
@@ -56,6 +61,7 @@ pub struct TabSummary {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BannerKind {
     Available,
+    Ready,
     Downloading,
     UpToDate,
     Failed,
@@ -118,6 +124,13 @@ pub struct UiSnapshot {
     pub clear_cookies_on_exit: bool,
     /// Cookies the active page would send (None until WebView2 answers).
     pub cookie_count: Option<u32>,
+    pub confirm_on_close: bool,
+    pub restore_session: bool,
+    pub auto_update: bool,
+    pub close_confirm_open: bool,
+    pub active_downloads: u32,
+    pub staged_update_version: Option<String>,
+    pub can_reopen_tab: bool,
     pub vault: Option<crate::vault::view::VaultView>,
     pub vault_prompt: Option<crate::vault::view::PromptView>,
 }
@@ -128,6 +141,15 @@ pub enum UiCommand {
     NewTab,
     SwitchTab { id: u64 },
     CloseTab { id: u64 },
+    ReopenClosedTab,
+    PinTab { id: u64 },
+    MuteTab { id: u64 },
+    DuplicateTab { id: u64 },
+    CloseOtherTabs { id: u64 },
+    ReloadTab { id: u64 },
+    SwitchTabOffset { delta: isize },
+    SwitchTabIndex { index: usize },
+    OpenDevTools,
     Back,
     Forward,
     Reload,
@@ -169,6 +191,10 @@ pub enum UiCommand {
     ExtInstall { input: String },
     ExtToggle { id: String, enabled: bool },
     ExtRemove { id: String },
+    ToggleConfirmOnClose,
+    ToggleRestoreSession,
+    ConfirmClose,
+    CancelClose,
     ExitApp,
     Vault(crate::vault::view::VaultCmd),
 }
@@ -199,6 +225,8 @@ pub fn draw(
             }
         });
     banner::show(ui.ctx(), snap, &p, &mut cmds);
+    omnibox_popup::show(ui.ctx(), snap, st, &p, &mut cmds);
     menu::show(ui.ctx(), snap, st, &p, &mut cmds);
+    close_dialog::show(ui.ctx(), snap, &p, &mut cmds);
     cmds
 }

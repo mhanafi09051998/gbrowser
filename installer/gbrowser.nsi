@@ -2,9 +2,11 @@ Unicode True
 
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
+!insertmacro GetParameters
+!insertmacro GetOptions
 
 !ifndef APP_VERSION
-  !define APP_VERSION "0.5.2"
+  !define APP_VERSION "0.6.0"
 !endif
 
 !define APP_NAME "GBrowser"
@@ -70,16 +72,22 @@ Function EnsureWebView2
   ${EndIf}
 FunctionEnd
 
-; Silent installs are launched by the in-app updater: relaunch the app ourselves,
-; so the updater does not need a shell to chain commands.
+; Silent installs are launched by the in-app updater: relaunch the app ourselves
+; unless /NORELAUNCH was passed (update applied on user-initiated exit).
 Function .onInstSuccess
-  IfSilent 0 +2
-    Exec '"$INSTDIR\${APP_EXE}"'
+  IfSilent 0 +5
+    ${GetParameters} $R0
+    ClearErrors
+    ${GetOptions} $R0 "/NORELAUNCH" $R1
+    IfErrors 0 +2
+      Exec '"$INSTDIR\${APP_EXE}"'
 FunctionEnd
 
 Section "GBrowser" SecMain
   SectionIn RO
 
+  IfSilent 0 +2
+    Sleep 1200
   nsExec::ExecToLog 'taskkill /F /IM ${APP_EXE}'
   Call EnsureWebView2
 

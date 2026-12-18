@@ -75,25 +75,28 @@ pub fn download_and_verify(r: &super::github::Release) -> Result<Staged, String>
 
 /// Re-reads the file from disk and verifies it again right before it is executed.
 #[cfg(windows)]
-pub fn run_and_relaunch(staged: &Staged) -> Result<(), String> {
+pub fn run_installer(staged: &Staged, relaunch: bool) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     if !path_is_safe(&staged.path, &staged.name) {
         return Err("installer path contains unexpected characters".into());
     }
     let data = fs::read(&staged.path).map_err(|e| e.to_string())?;
     super::verify::verify(&data, &staged.sig, &staged.name)?;
-    // The installer relaunches the app itself in silent mode (see installer/gbrowser.nsi),
-    // so no shell is needed to chain commands.
-    std::process::Command::new(&staged.path)
-        .arg("/S")
-        .creation_flags(0x0800_0000 | 0x0000_0008) // CREATE_NO_WINDOW | DETACHED_PROCESS
+    // The installer relaunches the app itself in silent mode unless /NORELAUNCH is passed
+    // (see installer/gbrowser.nsi), so no shell is needed to chain commands.
+    let mut cmd = std::process::Command::new(&staged.path);
+    cmd.arg("/S");
+    if !relaunch {
+        cmd.arg("/NORELAUNCH");
+    }
+    cmd.creation_flags(0x0800_0000 | 0x0000_0008) // CREATE_NO_WINDOW | DETACHED_PROCESS
         .spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())
 }
 
 #[cfg(not(windows))]
-pub fn run_and_relaunch(_staged: &Staged) -> Result<(), String> {
+pub fn run_installer(_staged: &Staged, _relaunch: bool) -> Result<(), String> {
     Err("updates are only supported on Windows".into())
 }
 

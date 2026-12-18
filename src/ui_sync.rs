@@ -40,6 +40,9 @@ impl BrowserApp {
                     title: if t.is_newtab() { "New Tab".to_string() } else { t.title.clone() },
                     url: omnibox::display_url(&t.url),
                     loading: t.loading,
+                    pinned: t.pinned,
+                    muted: t.muted,
+                    playing_audio: t.playing_audio,
                     state: if t.is_discarded() {
                         TabState::Discarded
                     } else if t.sleeping {
@@ -97,6 +100,13 @@ impl BrowserApp {
             block_third_party_cookies: self.store.state.privacy.block_third_party_cookies,
             clear_cookies_on_exit: self.store.state.privacy.clear_cookies_on_exit,
             cookie_count: self.cookie_count.as_ref().filter(|(u, _)| u == raw_url).map(|(_, n)| *n),
+            confirm_on_close: self.store.state.confirm_on_close,
+            restore_session: self.store.state.restore_session,
+            auto_update: crate::updater::is_auto_enabled(),
+            close_confirm_open: self.close_confirm_open,
+            active_downloads: self.active_downloads(),
+            staged_update_version: crate::updater::staged_version(),
+            can_reopen_tab: !self.closed_tabs.is_empty(),
             vault: self.vault_view(),
             vault_prompt: self.vault_prompt(),
         };

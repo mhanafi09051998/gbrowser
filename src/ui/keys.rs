@@ -17,10 +17,22 @@ pub fn handle(ctx: &Context, snap: &UiSnapshot, st: &mut UiState, cmds: &mut Vec
         if i.consume_key(cs, Key::N) {
             cmds.push(UiCommand::NewPrivateWindow);
         }
+        if i.consume_key(cs, Key::T) {
+            cmds.push(UiCommand::ReopenClosedTab);
+        }
+        if i.consume_key(cs, Key::I) {
+            cmds.push(UiCommand::OpenDevTools);
+        }
+        if i.consume_key(cs, Key::R) {
+            cmds.push(UiCommand::Reload);
+        }
+        if i.consume_key(cs, Key::Tab) {
+            cmds.push(UiCommand::SwitchTabOffset { delta: -1 });
+        }
         if i.consume_key(cs, Key::Delete) {
             cmds.push(UiCommand::ConfirmDeleteBrowsingData);
         }
-        let table: [(Key, UiCommand); 7] = [
+        let table: [(Key, UiCommand); 8] = [
             (Key::T, UiCommand::NewTab),
             (Key::R, UiCommand::Reload),
             (Key::D, UiCommand::ToggleBookmark),
@@ -28,11 +40,26 @@ pub fn handle(ctx: &Context, snap: &UiSnapshot, st: &mut UiState, cmds: &mut Vec
             (Key::F, UiCommand::FindOpen),
             (Key::P, UiCommand::Print),
             (Key::Num0, UiCommand::ZoomReset),
+            (Key::Tab, UiCommand::SwitchTabOffset { delta: 1 }),
         ];
         for (k, c) in table {
             if i.consume_key(Modifiers::CTRL, k) {
                 cmds.push(c);
             }
+        }
+        for (idx, k) in [
+            Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5,
+            Key::Num6, Key::Num7, Key::Num8, Key::Num9,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if i.consume_key(Modifiers::CTRL, k) {
+                cmds.push(UiCommand::SwitchTabIndex { index: idx });
+            }
+        }
+        if i.consume_key(Modifiers::CTRL, Key::M) {
+            cmds.push(UiCommand::MuteTab { id: snap.active_tab_id });
         }
         if i.consume_key(Modifiers::CTRL, Key::W) {
             cmds.push(UiCommand::CloseTab { id: snap.active_tab_id });
@@ -57,6 +84,9 @@ pub fn handle(ctx: &Context, snap: &UiSnapshot, st: &mut UiState, cmds: &mut Vec
         }
         if i.consume_key(Modifiers::NONE, Key::F11) {
             cmds.push(UiCommand::Fullscreen);
+        }
+        if i.consume_key(Modifiers::NONE, Key::F12) {
+            cmds.push(UiCommand::OpenDevTools);
         }
         if i.consume_key(Modifiers::ALT, Key::ArrowLeft) {
             cmds.push(UiCommand::Back);

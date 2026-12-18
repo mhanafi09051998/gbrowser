@@ -2,7 +2,7 @@
 use super::icons::{self, Icon};
 use super::theme::Palette;
 use super::{TabState, UiCommand, UiSnapshot, UiState};
-use eframe::egui::{Align2, CornerRadius, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
+use eframe::egui::{Align2, CornerRadius, CursorIcon, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
 
 const ROW_H: f32 = 32.0;
 
@@ -20,6 +20,7 @@ fn item(ui: &mut Ui, p: &Palette, icon: Icon, label: &str, right: &str, danger: 
     let resp = ui.interact(r, Id::unique(("mi", label)), Sense::click());
     let hov = resp.hovered();
     if hov {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
         ui.painter().rect_filled(r, CornerRadius::same(6), p.hover);
     }
     let col = if hov && danger { p.danger } else { p.text };
@@ -54,6 +55,9 @@ pub fn show(ui: &mut Ui, snap: &UiSnapshot, st: &mut UiState, p: &Palette, cmds:
     let mut out: Vec<(UiCommand, bool)> = Vec::new(); // (command, keep menu open)
 
     if item(ui, p, Icon::MNewTab, "New tab", "Ctrl+T", false) { out.push((UiCommand::NewTab, false)); }
+    if snap.can_reopen_tab && item(ui, p, Icon::MHistory, "Reopen closed tab", "Ctrl+Shift+T", false) {
+        out.push((UiCommand::ReopenClosedTab, false));
+    }
     if item(ui, p, Icon::MWindow, "New window", "Ctrl+N", false) { out.push((UiCommand::NewWindow, false)); }
     if item(ui, p, Icon::MPrivate, "New private window", "Ctrl+Shift+N", false) { out.push((UiCommand::NewPrivateWindow, false)); }
     sep(ui, p);
@@ -86,13 +90,31 @@ pub fn show(ui: &mut Ui, snap: &UiSnapshot, st: &mut UiState, p: &Palette, cmds:
     sep(ui, p);
     if item(ui, p, Icon::MPrint, "Print\u{2026}", "Ctrl+P", false) { out.push((UiCommand::Print, false)); }
     if item(ui, p, Icon::MFind, "Find in page\u{2026}", "Ctrl+F", false) { out.push((UiCommand::FindOpen, false)); }
+    if item(ui, p, Icon::MShield, "Developer Tools", "F12", false) { out.push((UiCommand::OpenDevTools, false)); }
     sep(ui, p);
     let sh = if snap.block_ads_trackers { format!("On \u{b7} {}", snap.blocked_count) } else { "Off".to_string() };
     if item(ui, p, Icon::MShield, "Shields", &sh, false) { out.push((UiCommand::TogglePanel { panel: "shields".into() }, false)); }
     if memory_saver(ui, snap, st, p) { out.push((UiCommand::ToggleMemorySaver, true)); }
+    let ask_s = if snap.confirm_on_close { "On" } else { "Off" };
+    if item(ui, p, Icon::MExit, "Ask before closing", ask_s, false) { out.push((UiCommand::ToggleConfirmOnClose, true)); }
+    let ses_s = if snap.restore_session { "On" } else { "Off" };
+    if item(ui, p, Icon::MHistory, "Restore tabs on startup", ses_s, false) { out.push((UiCommand::ToggleRestoreSession, true)); }
+    let upd_s = if snap.auto_update { "On" } else { "Off" };
+    if item(ui, p, Icon::MUpdate, "Auto-update", upd_s, false) {
+        out.push((UiCommand::SetAutoUpdate { enabled: !snap.auto_update }, true));
+    }
     sep(ui, p);
-    let ver = format!("v{}{}", snap.version, if snap.private { " (private)" } else { "" });
-    if item(ui, p, Icon::MUpdate, "Check for updates", &ver, false) { out.push((UiCommand::CheckForUpdates, false)); }
+    if let Some(ver) = &snap.staged_update_version {
+        let right = format!("v{ver}");
+        if item(ui, p, Icon::MUpdate, "Restart to update", &right, false) {
+            out.push((UiCommand::InstallUpdate, false));
+        }
+    } else {
+        let ver = format!("v{}{}", snap.version, if snap.private { " (private)" } else { "" });
+        if item(ui, p, Icon::MUpdate, "Check for updates", &ver, false) {
+            out.push((UiCommand::CheckForUpdates, false));
+        }
+    }
     if item(ui, p, Icon::MExit, "Exit", "", false) { out.push((UiCommand::ExitApp, false)); }
 
     for (c, keep) in out {

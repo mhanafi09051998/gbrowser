@@ -7,6 +7,12 @@ use std::sync::atomic::Ordering;
 pub enum ShortcutAction {
     NewTab,
     CloseActiveTab,
+    ReopenClosedTab,
+    NextTab,
+    PrevTab,
+    SwitchTabIndex(usize),
+    MuteActiveTab,
+    OpenDevTools,
     FocusAddressBar,
     Reload,
     ToggleBookmark,
@@ -57,6 +63,15 @@ impl BrowserApp {
             }
             UiCommand::SwitchTab { id } => self.switch_tab(id),
             UiCommand::CloseTab { id } => self.close_tab(id),
+            UiCommand::ReopenClosedTab => self.reopen_closed_tab(),
+            UiCommand::PinTab { id } => self.pin_toggle_tab(id),
+            UiCommand::MuteTab { id } => self.mute_toggle_tab(id),
+            UiCommand::DuplicateTab { id } => self.duplicate_tab(id),
+            UiCommand::CloseOtherTabs { id } => self.close_other_tabs(id),
+            UiCommand::ReloadTab { id } => self.reload_tab(id),
+            UiCommand::SwitchTabOffset { delta } => self.switch_tab_offset(delta),
+            UiCommand::SwitchTabIndex { index } => self.switch_tab_index(index),
+            UiCommand::OpenDevTools => self.open_devtools(),
             UiCommand::Back => {
                 if let Some(wv) = self.active_view() {
                     let _ = wv.go_back();
@@ -169,8 +184,17 @@ impl BrowserApp {
             ShortcutAction::NewTab => self.handle_ui_command(UiCommand::NewTab),
             ShortcutAction::CloseActiveTab => {
                 let id = self.active_tab_id;
-                self.close_tab(id);
+                self.close_tab_internal(id, false);
             }
+            ShortcutAction::ReopenClosedTab => self.reopen_closed_tab(),
+            ShortcutAction::NextTab => self.switch_tab_offset(1),
+            ShortcutAction::PrevTab => self.switch_tab_offset(-1),
+            ShortcutAction::SwitchTabIndex(index) => self.switch_tab_index(index),
+            ShortcutAction::MuteActiveTab => {
+                let id = self.active_tab_id;
+                self.mute_toggle_tab(id);
+            }
+            ShortcutAction::OpenDevTools => self.open_devtools(),
             ShortcutAction::FocusAddressBar => self.focus_address_bar(),
             ShortcutAction::Reload => self.handle_ui_command(UiCommand::Reload),
             ShortcutAction::ToggleBookmark => self.handle_ui_command(UiCommand::ToggleBookmark),

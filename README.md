@@ -40,8 +40,8 @@
 
 Grab the ready-to-run Windows x64 binaries from [**GitHub Releases**](https://github.com/mhanafi09051998/gbrowser/releases/latest):
 
-- **Standalone Installer (`GBrowser-Setup-0.5.2-x64.exe`, ~1.7 MB):** Guided Windows 10/11 setup wizard (per-user install, no admin password required), Start Menu & Desktop shortcuts, automatic WebView2 check, and clean Windows uninstaller.
-- **Portable Executable (`gbrowser-portable-x64.exe`, ~4.4 MB):** Single standalone `.exe` — run directly without installation.
+- **Standalone Installer (`GBrowser-Setup-0.6.0-x64.exe`, ~1.7 MB):** Guided Windows 10/11 setup wizard (per-user install, no admin password required), Start Menu & Desktop shortcuts, automatic WebView2 check, and clean Windows uninstaller.
+- **Portable Executable (`gbrowser-portable-x64.exe`):** Single standalone `.exe` to run directly without installation.
 
 ## Android
 
@@ -52,7 +52,8 @@ There is no Android build at the moment. The earlier PWA start page was removed 
 - **100% Rust, native UI:** the toolbar, tabs, menu, side panels and the animated home page are drawn natively with egui (no HTML/CSS/JS for the browser itself). Web pages render in WebView2; the only JavaScript GBrowser ships is the small script injected into *web pages* (cosmetic ad hiding and a theme check), which WebView2 requires.
 - **Modern interface:** tab bar with site badges & loading spinners, SVG icons, animated loading bar, and one-click **Light / Dark theme** that also re-themes pages that render their theme on the server (automatic reload when needed).
 - **Interactive home page:** animated particle background that follows the pointer, live clock, greeting, search box and Speed Dial tiles with bundled brand logos.
-- **Multi-Tab Browsing:** Open, switch, middle-click close, double-click tab strip for new tab, and automatic new-tab handling for `target="_blank"` links.
+- **Multi-Tab Browsing & Session Restore:** Open, switch (`Ctrl+Tab`, `Ctrl+1..9`), pin, mute audio (`Ctrl+M`), duplicate, right-click tab context menu, middle-click close, `Ctrl+Shift+T` to reopen closed tabs, double-click tab strip for new tab, automatic new-tab handling for `target="_blank"` links, and lazy session restore on startup (inactive restored tabs stay unloaded until opened).
+- **Close Confirmation:** Asks before closing the window (with active download and staged update status) so an accidental click or shortcut does not close open work. Can be toggled in the menu or dialog.
 - **Built-in Privacy Shields (Zero Extensions Needed):**
   - Network-level ad & tracker blocking on Windows (`ICoreWebView2::WebResourceRequested`) with a live blocked-request counter.
   - Automatic tracking query parameter stripping (`utm_*`, `fbclid`, `gclid`, `msclkid`, `mc_eid`, etc.).
@@ -60,12 +61,12 @@ There is no Android build at the moment. The earlier PWA start page was removed 
   - Sends Global Privacy Control (`navigator.globalPrivacyControl = true`) and Do Not Track (`doNotTrack = "1"`).
 - **Chrome-familiar layout:** sculpted tabs, circular nav buttons, pill omnibox, and a **right-hand side panel** (Shields / Bookmarks / History) that never pushes the page down.
 - **Main menu (☰):** New tab/window, **private window**, sidebar, History, Bookmarks, Downloads, Delete browsing data (`Ctrl+Shift+Del`, with confirmation), Zoom + Fullscreen, Print, Find in page, Memory saver, About / Check for updates, Exit.
-- **High-level protection:** Brave's open-source `adblock` engine (EasyList, EasyPrivacy, uBlock filters/privacy/unbreak, AdGuard tracking, ABPindo, cookie-notice list, Peter Lowe, URLhaus malware, phishing/badware lists, refreshed every 24 h; the Shields panel shows each list and when it was updated). DNS-over-HTTPS is not implemented, cosmetic ad hiding, anti-fingerprinting (canvas, audio, WebGL, `navigator.*`), WebView2 Strict Tracking Prevention, third-party cookie blocking, per-site Shields toggle and per-category counters.
-- **Memory saver (default on):** a tab you leave is put to sleep immediately (memory trimmed, instant return) and discarded after 30 minutes; tabs playing audio and media sites (YouTube, Spotify, ...) are never put to sleep.
+- **High-level protection:** Brave's open-source `adblock` engine (EasyList, EasyPrivacy, uBlock filters/privacy/unbreak, AdGuard tracking, ABPindo, cookie-notice list, Peter Lowe, URLhaus malware, phishing/badware lists, refreshed every 24 h and compiled into a local binary cache for fast reloads; the Shields panel shows each list and when it was updated). DNS-over-HTTPS is not implemented, cosmetic ad hiding, anti-fingerprinting (canvas, audio, WebGL, `navigator.*`), WebView2 Strict Tracking Prevention, third-party cookie blocking, per-site Shields toggle and per-category counters.
+- **Memory saver & WebView2 tuning (default on):** a tab you leave is put to sleep immediately (memory trimmed, instant return) and discarded after 30 minutes (pinned tabs and media sites such as YouTube or Spotify stay awake). WebView2 keeps BackForwardCache enabled while disabling background networking, component updates, domain reliability, and crash reporting overhead.
 - **Extensions (Chrome Web Store):** paste a Web Store link/ID or choose an unpacked folder in the Add-ons panel (Ctrl+Shift+E). Honest limits: WebView2 supports a *subset* of Chrome extension APIs (content-script extensions such as Dark Reader generally work); toolbar popups are not rendered; disabling or removing takes effect after a restart; private windows load no extensions.
 - **Fast downloads:** large files from servers that support HTTP ranges are fetched with up to 16 parallel connections and merged into one file (the cap is deliberate: servers ban clients that open dozens of sockets). If the server resets many connections the downloader retries with 4 and then 1 connection; if that still fails the file is handed back to the normal WebView2 download. Cookie-protected or unsupported downloads use the normal WebView2 path. Risky file types (.exe, .msi, .ps1, ...) ask for confirmation; downloads from known malware hosts are blocked.
-- **Signed auto-update:** checks GitHub Releases once a day, verifies a minisign signature before running the installer.
-- **Google is the default search engine** — no search-engine picker.
+- **Signed desktop auto-update:** checks GitHub Releases every 2 hours in the background, downloads and verifies the minisign signature automatically, and offers one-click restart-to-update or silent installation when you close GBrowser.
+- **Instant local omnibox suggestions:** typing in the address bar surfaces matching open tabs (`Switch to tab`), bookmarks, and history entries immediately. Google is the default search engine.
 - **Searchable Bookmarks & History:** Instant filter search inside slide-down drawers, persisted locally in `%APPDATA%\gbrowser\browser_state.json`.
 - **Isolated Security Model:** Only the trusted toolbar WebView has a host IPC handler; web pages in content tabs never receive access to host IPC commands.
 
@@ -108,9 +109,14 @@ Cookies: Shields panel has "Block third-party cookies" (strips cookies from cros
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl+T` | Open new tab |
+| `Ctrl+Shift+T` | Reopen last closed tab |
 | `Ctrl+W` | Close active tab |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / Previous tab |
+| `Ctrl+1..9` | Jump to tab 1..8 (9 = last tab) |
+| `Ctrl+M` | Mute / Unmute active tab |
 | `Ctrl+L` | Focus address bar |
 | `Ctrl+R` / `F5` | Reload active tab |
+| `F12` / `Ctrl+Shift+I` | Open Developer Tools |
 | `Ctrl+D` | Toggle bookmark for current page |
 | `Ctrl+B` | Toggle Bookmarks drawer |
 | `Ctrl+H` | Toggle History drawer |
@@ -178,7 +184,7 @@ cargo build --release
 powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
 ```
 
-Outputs `dist\GBrowser-Setup-0.5.2-x64.exe` and `dist\gbrowser-portable-x64.exe`.
+Outputs `dist\GBrowser-Setup-0.6.0-x64.exe` and `dist\gbrowser-portable-x64.exe`.
 
 ## License
 

@@ -113,6 +113,9 @@ impl BrowserApp {
         match cmd {
             UiCommand::ToggleMenu => {
                 self.menu_open = !self.menu_open;
+                if self.menu_open {
+                    self.sample_tab_memory();
+                }
                 self.sync_ui();
             }
             UiCommand::CloseMenu => {
@@ -191,10 +194,27 @@ impl BrowserApp {
                 let on = !self.store.state.memory_saver;
                 self.set_memory_saver(on);
             }
-            UiCommand::ExitApp => {
-                self.shutdown();
-                std::process::exit(0);
+            UiCommand::ToggleConfirmOnClose => {
+                self.store.state.confirm_on_close = !self.store.state.confirm_on_close;
+                self.store.save();
+                self.sync_ui();
             }
+            UiCommand::ToggleRestoreSession => {
+                self.store.state.restore_session = !self.store.state.restore_session;
+                self.store.save();
+                self.sync_ui();
+            }
+            UiCommand::ConfirmClose => {
+                self.close_confirm_open = false;
+                self.prepare_exit();
+                self.allow_close = true;
+                self.window.close();
+            }
+            UiCommand::CancelClose => {
+                self.close_confirm_open = false;
+                self.sync_ui();
+            }
+            UiCommand::ExitApp => self.request_close(),
             _ => {}
         }
     }

@@ -1,4 +1,4 @@
-use crate::privacy::PrivacyEngine;
+use crate::privacy::{PrivacyEngine, RequestAction};
 use crate::AppEvent;
 use std::sync::Arc;
 use crate::shell::Proxy;
@@ -120,26 +120,19 @@ unsafe fn attach_request_filter(
                     source = uri.clone();
                 }
 
-                if let Some(_category) = privacy.check_request(&uri, &source, kind) {
-                    let status = HSTRING::from("Blocked");
-                    if let Ok(resp) =
-                        env.CreateWebResourceResponse(None, 403, &status, &HSTRING::new())
-                    {
-                        let _ = args.SetResponse(&resp);
+                let is_document = ctx == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT;
+                match privacy.inspect_request(&uri, &source, kind, is_document) {
+                    RequestAction::Block(_) => {
+                        let status = HSTRING::from("Blocked");
+                        if let Ok(resp) =
+                            env.CreateWebResourceResponse(None, 403, &status, &HSTRING::new())
+                        {
+                            let _ = args.SetResponse(&resp);
+                        }
+                        let _ = proxy.send_event(AppEvent::BlockedCountUpdated);
                     }
-                    let _ = proxy.send_event(AppEvent::BlockedCountUpdated);
-                    return Ok(());
-                }
-
-                let shields = privacy.shields_active_for(&source);
-                // Cookie blocking has its own switch, independent of the ad blocker.
-                let cookies = crate::privacy::cookie_policy::blocking() && !privacy.site_allowed(&source);
-                if ctx == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT {
-                    if shields {
-                        privacy.record_fingerprint();
-                    }
-                } else if (shields || cookies) && privacy.is_third_party(&uri, &source) {
-                    strip_cookie(&request, &privacy);
+                    RequestAction::StripCookie => strip_cookie(&request, &privacy),
+                    RequestAction::Allow => {}
                 }
                 Ok(())
             })),

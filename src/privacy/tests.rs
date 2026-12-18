@@ -67,3 +67,21 @@ fn detects_third_party() {
     assert!(engine::is_third_party("https://cdn.tracker.net/a.js", "https://site.com/"));
     assert!(!engine::is_third_party("https://static.site.com/a.js", "https://www.site.com/"));
 }
+
+#[test]
+fn inspect_request_single_pass_actions() {
+    let engine = PrivacyEngine::new(true, true);
+    let page = "https://news.example.com/";
+    assert_eq!(
+        engine.inspect_request("https://ads.doubleclick.net/x.js", page, "script", false),
+        RequestAction::Block(Category::Ads)
+    );
+    assert_eq!(
+        engine.inspect_request("https://cdn.other.com/app.js", page, "script", false),
+        RequestAction::StripCookie
+    );
+    assert_eq!(
+        engine.inspect_request("https://cdn.news.example.com/app.js", page, "script", false),
+        RequestAction::Allow
+    );
+}

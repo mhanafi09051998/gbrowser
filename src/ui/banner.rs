@@ -18,6 +18,7 @@ pub fn show(ctx: &egui::Context, snap: &UiSnapshot, p: &Palette, cmds: &mut Vec<
             }
             let text = match u.kind {
                 BannerKind::Available => format!("GBrowser {} is available", u.text),
+                BannerKind::Ready => format!("GBrowser {} ready to install", u.text),
                 BannerKind::Downloading => "Downloading and verifying update...".to_string(),
                 BannerKind::UpToDate => format!("GBrowser is up to date ({})", u.text),
                 BannerKind::Failed => format!("Update failed: {}", u.text),
@@ -34,6 +35,9 @@ pub fn show(ctx: &egui::Context, snap: &UiSnapshot, p: &Palette, cmds: &mut Vec<
                             ui.horizontal(|ui| {
                                 ui.label(RichText::new(text).size(12.0).color(Color32::WHITE));
                                 if u.kind == BannerKind::Available && chip(ui, "Update now") {
+                                    cmds.push(UiCommand::InstallUpdate);
+                                }
+                                if u.kind == BannerKind::Ready && chip(ui, "Restart to update") {
                                     cmds.push(UiCommand::InstallUpdate);
                                 }
                                 if chip(ui, "x") {

@@ -18,6 +18,9 @@ pub(crate) struct Tab {
     pub(crate) webview: Option<WebView>,
     pub(crate) last_active: Instant,
     pub(crate) sleeping: bool,
+    pub(crate) pinned: bool,
+    pub(crate) muted: bool,
+    pub(crate) playing_audio: bool,
     pub(crate) zoom: f64,
     pub(crate) mem_mb: Option<u64>,
     /// Camera/microphone was requested by the page since the last navigation.
@@ -62,6 +65,9 @@ impl BrowserApp {
             webview,
             last_active: Instant::now(),
             sleeping: false,
+            pinned: false,
+            muted: false,
+            playing_audio: false,
             zoom: 1.0,
             mem_mb: None,
             capture: false,
@@ -181,9 +187,13 @@ impl BrowserApp {
         let Some(tab) = self.tabs.iter().find(|t| t.id == id && t.is_discarded()) else {
             return;
         };
-        let (url, zoom) = (tab.url.clone(), tab.zoom);
+        let (url, zoom, muted) = (tab.url.clone(), tab.zoom, tab.muted);
         if let Ok(wv) = self.build_tab_webview(id, &url) {
             let _ = wv.zoom(zoom);
+            #[cfg(windows)]
+            if muted {
+                crate::webview_mem::set_muted(&wv, true);
+            }
             if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
                 t.webview = Some(wv);
                 t.sleeping = false;
@@ -192,10 +202,24 @@ impl BrowserApp {
     }
 
     pub(crate) fn close_tab(&mut self, id: u64) {
+        self.close_tab_internal(id, true);
+    }
+
+    pub(crate) fn close_tab_internal(&mut self, id: u64, force_pinned: bool) {
         let Some(idx) = self.tabs.iter().position(|t| t.id == id) else {
             return;
         };
+        if self.tabs[idx].pinned && !force_pinned {
+            return;
+        }
         let removed = self.tabs.remove(idx);
+        if !omnibox::is_internal_newtab(&removed.url) {
+            if self.closed_tabs.len() >= 25 {
+                self.closed_tabs.remove(0);
+            }
+            self.closed_tabs
+                .push((removed.title.clone(), removed.url.clone()));
+        }
         if let Some(wv) = removed.webview.as_ref() {
             let _ = wv.set_visible(false);
         }
@@ -213,6 +237,166 @@ impl BrowserApp {
         } else {
             self.sync_ui();
         }
+    }
+
+    pub(crate) fn reopen_closed_tab(&mut self) {
+        let Some((_title, url)) = self.closed_tabs.pop() else {
+            return;
+        };
+        let _ = self.create_tab(url);
+    }
+
+    pub(crate) fn pin_toggle_tab(&mut self, id: u64) {
+        let Some(idx) = self.tabs.iter().position(|t| t.id == id) else {
+            return;
+        };
+        let next = !self.tabs[idx].pinned;
+        self.tabs[idx].pinned = next;
+        let tab = self.tabs.remove(idx);
+        let insert_at = if next {
+            self.tabs.iter().take_while(|t| t.pinned).count()
+        } else {
+            self.tabs.iter().take_while(|t| t.pinned).count()
+        };
+        self.tabs.insert(insert_at, tab);
+        self.sync_ui();
+    }
+
+    pub(crate) fn mute_toggle_tab(&mut self, id: u64) {
+        let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else {
+            return;
+        };
+        tab.muted = !tab.muted;
+        #[cfg(windows)]
+        if let Some(wv) = tab.webview.as_ref() {
+            crate::webview_mem::set_muted(wv, tab.muted);
+        }
+        self.sync_ui();
+    }
+
+    pub(crate) fn duplicate_tab(&mut self, id: u64) {
+        let Some(url) = self.tabs.iter().find(|t| t.id == id).map(|t| t.url.clone()) else {
+            return;
+        };
+        let _ = self.create_tab(url);
+    }
+
+    pub(crate) fn close_other_tabs(&mut self, keep_id: u64) {
+        let drop_ids: Vec<u64> = self
+            .tabs
+            .iter()
+            .filter(|t| t.id != keep_id && !t.pinned)
+            .map(|t| t.id)
+            .collect();
+        for id in drop_ids {
+            self.close_tab_internal(id, false);
+        }
+        if self.active_tab_id != keep_id {
+            self.switch_tab(keep_id);
+        }
+    }
+
+    pub(crate) fn reload_tab(&self, id: u64) {
+        if let Some(wv) = self.tabs.iter().find(|t| t.id == id).and_then(|t| t.webview.as_ref()) {
+            let _ = wv.reload();
+        }
+    }
+
+    pub(crate) fn switch_tab_offset(&mut self, delta: isize) {
+        if self.tabs.len() <= 1 {
+            return;
+        }
+        let Some(cur) = self.tabs.iter().position(|t| t.id == self.active_tab_id) else {
+            return;
+        };
+        let len = self.tabs.len() as isize;
+        let next = (cur as isize + delta).rem_euclid(len) as usize;
+        let id = self.tabs[next].id;
+        self.switch_tab(id);
+    }
+
+    pub(crate) fn switch_tab_index(&mut self, index: usize) {
+        if self.tabs.is_empty() {
+            return;
+        }
+        let target = if index >= 8 {
+            self.tabs.len() - 1
+        } else {
+            index.min(self.tabs.len() - 1)
+        };
+        let id = self.tabs[target].id;
+        self.switch_tab(id);
+    }
+
+    pub(crate) fn open_devtools(&self) {
+        #[cfg(windows)]
+        if let Some(wv) = self.active_view() {
+            crate::webview_mem::open_devtools(wv);
+        }
+    }
+
+    pub(crate) fn save_session(&mut self) {
+        if self.private {
+            return;
+        }
+        let mut session = Vec::new();
+        let mut active = 0usize;
+        for t in &self.tabs {
+            if t.is_newtab() {
+                continue;
+            }
+            if t.id == self.active_tab_id {
+                active = session.len();
+            }
+            session.push(crate::storage::SessionTab {
+                title: t.title.clone(),
+                url: t.url.clone(),
+                pinned: t.pinned,
+            });
+        }
+        self.store.state.session_tabs = session;
+        self.store.state.session_active = active;
+    }
+
+    pub(crate) fn restore_saved_session(&mut self) -> bool {
+        if self.private || !self.store.state.restore_session || self.store.state.session_tabs.is_empty() {
+            return false;
+        }
+        let mut saved = self.store.state.session_tabs.clone();
+        // Keep pinned tabs grouped at the left while preserving relative order.
+        let mut ordered: Vec<_> = saved.iter().filter(|t| t.pinned).cloned().collect();
+        ordered.extend(saved.drain(..).filter(|t| !t.pinned));
+        if ordered.is_empty() {
+            return false;
+        }
+        let active_idx = self.store.state.session_active.min(ordered.len() - 1);
+        let mut active_id = 0;
+        for (i, st) in ordered.into_iter().enumerate() {
+            let id = self.next_tab_id;
+            self.next_tab_id += 1;
+            if i == active_idx {
+                active_id = id;
+            }
+            self.tabs.push(Tab {
+                id,
+                title: if st.title.trim().is_empty() { st.url.clone() } else { st.title },
+                url: st.url,
+                loading: false,
+                webview: None,
+                last_active: Instant::now(),
+                sleeping: false,
+                pinned: st.pinned,
+                muted: false,
+                playing_audio: false,
+                zoom: 1.0,
+                mem_mb: None,
+                capture: false,
+                downloads: 0,
+                theme_stale: false,
+            });
+        }
+        self.switch_tab(active_id);
+        true
     }
 
     pub(crate) fn active_tab(&self) -> Option<&Tab> {

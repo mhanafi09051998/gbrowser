@@ -36,6 +36,10 @@ pub(crate) struct BrowserApp {
     pub(crate) focus_req: Cell<FocusReq>,
     pub(crate) menu_open: bool,
     pub(crate) find_open: bool,
+    pub(crate) close_confirm_open: bool,
+    pub(crate) allow_close: bool,
+    pub(crate) shutdown_done: bool,
+    pub(crate) closed_tabs: Vec<(String, String)>,
     pub(crate) toast: Option<Toast>,
     pub(crate) update_banner: Option<UpdateBanner>,
     pub(crate) cookie_count: Option<(String, u32)>,
@@ -87,6 +91,10 @@ impl BrowserApp {
             focus_req: Cell::new(FocusReq::None),
             menu_open: false,
             find_open: false,
+            close_confirm_open: false,
+            allow_close: false,
+            shutdown_done: false,
+            closed_tabs: Vec::new(),
             toast: None,
             update_banner: None,
             cookie_count: None,
@@ -97,7 +105,9 @@ impl BrowserApp {
         memory::spawn_ticker(app.proxy.clone());
         #[cfg(debug_assertions)]
         crate::testhook::start(app.proxy.clone());
-        app.create_tab(omnibox::newtab_internal_url().to_string())?;
+        if !app.restore_saved_session() {
+            app.create_tab(omnibox::newtab_internal_url().to_string())?;
+        }
         crate::updater::spawn_startup_check(app.proxy.clone());
         if !app.private {
             let p = app.proxy.clone();
@@ -110,6 +120,40 @@ impl BrowserApp {
 
     pub(crate) fn is_light(&self) -> bool {
         self.is_light_theme.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn active_downloads(&self) -> u32 {
+        self.tabs.iter().map(|t| t.downloads).sum()
+    }
+
+    pub(crate) fn should_confirm_close(&self) -> bool {
+        self.store.state.confirm_on_close || self.active_downloads() > 0
+    }
+
+    pub(crate) fn open_close_confirm(&mut self) {
+        self.menu_open = false;
+        self.close_confirm_open = true;
+        self.sync_ui();
+    }
+
+    pub(crate) fn request_close(&mut self) {
+        if self.should_confirm_close() {
+            self.open_close_confirm();
+        } else {
+            self.prepare_exit();
+            self.allow_close = true;
+            self.window.close();
+        }
+    }
+
+    pub(crate) fn prepare_exit(&mut self) {
+        if self.shutdown_done {
+            return;
+        }
+        self.shutdown_done = true;
+        self.save_session();
+        self.shutdown();
+        let _ = crate::updater::apply_staged_on_exit();
     }
 
     /// Asks the front-end to focus the omnibox and gives the chrome the keyboard back from a page.
