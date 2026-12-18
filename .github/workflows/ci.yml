@@ -1,11 +1,10 @@
 name: CI
 
+# Manual only for now: GitHub Actions is blocked on this account by a billing issue, so every
+# automatic run failed and sent a "Run failed" email. Releases are built and signed locally
+# (scripts/build-installer.ps1). Restore the push/pull_request triggers once billing is fixed.
 on:
-  push:
-    branches: [main]
-    tags: ["v*"]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   windows:
