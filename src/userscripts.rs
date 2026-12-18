@@ -10,6 +10,8 @@ pub struct UserScriptInfo {
     pub name: String,
     pub matches: Vec<String>,
     pub enabled: bool,
+    #[serde(default)]
+    pub run_at_start: bool,
 }
 
 pub fn scripts_dir() -> PathBuf {
@@ -37,9 +39,10 @@ fn save_disabled(dir: &Path, set: &HashSet<String>) {
     }
 }
 
-pub fn parse_metadata(source: &str, fallback_name: &str) -> (String, Vec<String>) {
+pub fn parse_metadata(source: &str, fallback_name: &str) -> (String, Vec<String>, bool) {
     let mut name = fallback_name.to_string();
     let mut matches = Vec::new();
+    let mut run_at_start = false;
     let mut in_meta = false;
     for line in source.lines() {
         let t = line.trim();
@@ -66,13 +69,30 @@ pub fn parse_metadata(source: &str, fallback_name: &str) -> (String, Vec<String>
                 if !v.is_empty() {
                     matches.push(v.to_string());
                 }
+            } else if let Some(v) = rest.strip_prefix("@run-at").map(str::trim) {
+                if v.eq_ignore_ascii_case("document-start") {
+                    run_at_start = true;
+                }
             }
         }
     }
     if matches.is_empty() {
         matches.push("*://*/*".to_string());
     }
-    (name, matches)
+    (name, matches, run_at_start)
+}
+
+fn wrap_gm_script(file: &str, src: &str) -> String {
+    let prefix = serde_json::to_string(&format!("__gb_us_{file}:")).unwrap_or_else(|_| "\"__gb_us:\"".into());
+    format!(
+        r#"(function(){{
+const __p={prefix};
+function GM_addStyle(css){{const s=document.createElement('style');s.textContent=css;(document.head||document.documentElement).appendChild(s);}}
+function GM_getValue(k,d){{try{{const v=localStorage.getItem(__p+k);return v===null?d:JSON.parse(v);}}catch(_){{return d;}}}}
+function GM_setValue(k,v){{try{{localStorage.setItem(__p+k,JSON.stringify(v));}}catch(_){{}}}}
+{src}
+}})();"#,
+    )
 }
 
 pub fn pattern_matches(pattern: &str, url: &str) -> bool {
@@ -121,12 +141,13 @@ pub fn list() -> Vec<UserScriptInfo> {
             continue;
         }
         if let Ok(src) = fs::read_to_string(&p) {
-            let (name, matches) = parse_metadata(&src, fname);
+            let (name, matches, run_at_start) = parse_metadata(&src, fname);
             out.push(UserScriptInfo {
                 file: fname.to_string(),
                 name,
                 matches,
                 enabled: !disabled.contains(fname),
+                run_at_start,
             });
         }
     }
@@ -159,7 +180,7 @@ pub fn install_from_input(input: &str) -> Result<String, String> {
     } else {
         return Err("Provide a .user.js file path or paste UserScript code".into());
     };
-    let (name, _) = parse_metadata(&content, &fname);
+    let (name, _, _) = parse_metadata(&content, &fname);
     fs::write(dir.join(&fname), content).map_err(|e| e.to_string())?;
     Ok(format!("Installed UserScript: {name}"))
 }
@@ -184,7 +205,12 @@ pub fn remove(file: &str) {
     }
 }
 
+#[allow(dead_code)]
 pub fn scripts_for_url(url: &str) -> Vec<String> {
+    scripts_for_url_stage(url, false)
+}
+
+pub fn scripts_for_url_stage(url: &str, document_start: bool) -> Vec<String> {
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return Vec::new();
     }
@@ -203,9 +229,9 @@ pub fn scripts_for_url(url: &str) -> Vec<String> {
             continue;
         }
         if let Ok(src) = fs::read_to_string(&p) {
-            let (_, matches) = parse_metadata(&src, fname);
-            if matches.iter().any(|m| pattern_matches(m, url)) {
-                out.push(format!("(function(){{\n{src}\n}})();"));
+            let (_, matches, run_at_start) = parse_metadata(&src, fname);
+            if run_at_start == document_start && matches.iter().any(|m| pattern_matches(m, url)) {
+                out.push(wrap_gm_script(fname, &src));
             }
         }
     }
@@ -218,9 +244,13 @@ mod tests {
 
     #[test]
     fn parses_metadata_and_matches_urls() {
-        let src = "// ==UserScript==\n// @name Clean Page\n// @match https://*.example.com/*\n// ==/UserScript==\nconsole.log(1);";
-        let (name, matches) = parse_metadata(src, "fallback");
+        let src = "// ==UserScript==\n// @name Clean Page\n// @match https://*.example.com/*\n// @run-at document-start\n// ==/UserScript==\nGM_addStyle('body{color:red}');";
+        let (name, matches, at_start) = parse_metadata(src, "fallback");
         assert_eq!(name, "Clean Page");
+        assert!(at_start);
+        let wrapped = wrap_gm_script("clean.user.js", src);
+        assert!(wrapped.contains("GM_addStyle"));
+        assert!(wrapped.contains("GM_getValue"));
         assert!(pattern_matches(&matches[0], "https://docs.example.com/a/b"));
         assert!(!pattern_matches(&matches[0], "https://other.org/"));
     }

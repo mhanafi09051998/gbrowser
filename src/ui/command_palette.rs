@@ -27,9 +27,10 @@ fn build_entries(q: &str, snap: &UiSnapshot) -> Vec<PaletteEntry> {
     };
 
     let mut out = Vec::new();
-    let actions: [(&str, &str, UiCommand); 20] = [
+    let actions: [(&str, &str, UiCommand); 21] = [
         ("New tab", "Ctrl+T", UiCommand::NewTab),
         ("Reopen closed tab", "Ctrl+Shift+T", UiCommand::ReopenClosedTab),
+        ("Add to Reading List", "Alt+Shift+D", UiCommand::AddReadingItem),
         ("Toggle Split View", "Ctrl+\\", UiCommand::ToggleSplitView { id: None }),
         ("Toggle Vertical Tabs", "Layout", UiCommand::ToggleVerticalTabs),
         ("Toggle Bookmarks Bar", "Ctrl+Shift+B", UiCommand::ToggleBookmarksBar),
@@ -83,6 +84,28 @@ fn build_entries(q: &str, snap: &UiSnapshot) -> Vec<PaletteEntry> {
         }
     }
 
+    for s in &snap.saved_sessions {
+        if matches(&s.name, "session") {
+            out.push(PaletteEntry {
+                title: format!("Restore session: {} ({} tabs)", s.name, s.tabs.len()),
+                subtitle: "Saved Session".into(),
+                tag: "Session".into(),
+                cmd: UiCommand::RestoreNamedSession { name: s.name.clone() },
+            });
+        }
+    }
+
+    for r in snap.reading_list.iter().take(20) {
+        if matches(&r.title, &r.url) {
+            out.push(PaletteEntry {
+                title: r.title.clone(),
+                subtitle: r.url.clone(),
+                tag: "Reading".into(),
+                cmd: UiCommand::Navigate { input: r.url.clone() },
+            });
+        }
+    }
+
     for b in snap.bookmarks.iter().take(40) {
         if matches(&b.title, &b.url) {
             out.push(PaletteEntry {
@@ -94,7 +117,18 @@ fn build_entries(q: &str, snap: &UiSnapshot) -> Vec<PaletteEntry> {
         }
     }
 
-    out.truncate(14);
+    for h in snap.history.iter().take(30) {
+        if matches(&h.title, &h.url) {
+            out.push(PaletteEntry {
+                title: h.title.clone(),
+                subtitle: h.url.clone(),
+                tag: "History".into(),
+                cmd: UiCommand::Navigate { input: h.url.clone() },
+            });
+        }
+    }
+
+    out.truncate(16);
     out
 }
 

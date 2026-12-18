@@ -191,6 +191,20 @@ pub struct SessionTab {
     pub group_id: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ReadingItem {
+    pub title: String,
+    pub url: String,
+    pub added_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SavedSession {
+    pub name: String,
+    pub saved_at: u64,
+    pub tabs: Vec<SessionTab>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StoredState {
     pub bookmarks: Vec<Bookmark>,
@@ -232,6 +246,10 @@ pub struct StoredState {
     pub show_bookmarks_bar: bool,
     #[serde(default)]
     pub speed_dials: Vec<SpeedDial>,
+    #[serde(default)]
+    pub reading_list: Vec<ReadingItem>,
+    #[serde(default)]
+    pub saved_sessions: Vec<SavedSession>,
 }
 
 impl Default for StoredState {
@@ -258,6 +276,8 @@ impl Default for StoredState {
             force_dark_sites: Vec::new(),
             show_bookmarks_bar: false,
             speed_dials: Vec::new(),
+            reading_list: Vec::new(),
+            saved_sessions: Vec::new(),
         }
     }
 }

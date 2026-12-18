@@ -39,6 +39,21 @@ fn list(ui: &mut Ui, v: &VaultView, vu: &mut VaultUi, p: &Palette, out: &mut Vec
         edit::start_new(vu, &v.active_host);
     }
     ui.add_space(10.0);
+    if v.health.total > 0 {
+        card(ui, p, |ui| {
+            let summary = if v.health.weak == 0 && v.health.reused == 0 {
+                format!("Password health: all {} logins look strong & unique", v.health.total)
+            } else {
+                format!(
+                    "Password health ({} logins): {} weak (<10 chars), {} reused",
+                    v.health.total, v.health.weak, v.health.reused
+                )
+            };
+            let col = if v.health.weak == 0 && v.health.reused == 0 { p.secure } else { p.warn };
+            ui.label(RichText::new(summary).size(11.5).color(col));
+        });
+        ui.add_space(8.0);
+    }
     let q = vu.search.trim().to_lowercase();
     let rows: Vec<&Row> = v.rows.iter().filter(|r| q.is_empty() || r.origin.to_lowercase().contains(&q) || r.username.to_lowercase().contains(&q)).collect();
     if rows.is_empty() {

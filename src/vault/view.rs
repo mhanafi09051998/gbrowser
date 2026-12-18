@@ -69,6 +69,7 @@ pub struct VaultView {
     pub auto_lock_min: u32,
     pub codes_left: usize,
     pub active_host: String,
+    pub health: crate::vault::health::HealthSummary,
 }
 
 #[derive(Debug, Clone)]

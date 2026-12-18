@@ -27,9 +27,21 @@ impl BrowserApp {
             }
         }
         if !self.private && !crate::instance::launch_args().safe_mode {
-            for s in crate::userscripts::scripts_for_url(url) {
+            for s in crate::userscripts::scripts_for_url_stage(url, false) {
                 let _ = wv.evaluate_script(&s);
             }
+        }
+    }
+
+    pub(crate) fn apply_page_start_scripts(&self, tab_id: u64, url: &str) {
+        if self.private || crate::instance::launch_args().safe_mode {
+            return;
+        }
+        let Some(wv) = self.tabs.iter().find(|t| t.id == tab_id).and_then(|t| t.webview.as_ref()) else {
+            return;
+        };
+        for s in crate::userscripts::scripts_for_url_stage(url, true) {
+            let _ = wv.evaluate_script(&s);
         }
     }
 
@@ -69,6 +81,33 @@ impl BrowserApp {
         self.task_rows = crate::task_manager::collect_processes(wv);
         self.sync_ui();
     }
+
+    pub(crate) fn snapshot_session_tabs(&self) -> Vec<crate::storage::SessionTab> {
+        self.tabs
+            .iter()
+            .filter(|t| !t.is_newtab())
+            .map(|t| crate::storage::SessionTab {
+                title: t.title.clone(),
+                url: t.url.clone(),
+                pinned: t.pinned,
+                workspace_id: t.workspace_id.clone(),
+                group_id: t.group_id.clone(),
+            })
+            .collect()
+    }
+
+    pub(crate) fn restore_named_session(&mut self, name: &str) -> usize {
+        let Some(sess) = self.store.state.saved_sessions.iter().find(|s| s.name == name).cloned() else {
+            return 0;
+        };
+        let mut opened = 0usize;
+        for st in sess.tabs {
+            if self.create_tab(st.url).is_ok() {
+                opened += 1;
+            }
+        }
+        opened
+    }
 }
 
 pub(crate) fn find_js(text: &str, backwards: bool) -> String {
@@ -103,18 +142,33 @@ fn reader_js(light: bool) -> String {
   const ex=document.getElementById('__gb_reader');
   if(ex){{ ex.remove(); return; }}
   const src=document.querySelector('article,main,[role="main"]')||document.body;
+  const rawTxt=(src.innerText||'').trim();
+  const words=rawTxt?rawTxt.split(/\s+/).length:0;
+  const mins=Math.max(1,Math.round(words/220));
   const ov=document.createElement('div');
   ov.id='__gb_reader';
-  ov.style.cssText='position:fixed;inset:0;z-index:2147483646;overflow:auto;background:{bg};color:{fg};font:18px/1.75 Georgia,serif;padding:48px 20px;';
+  ov.style.cssText='position:fixed;inset:0;z-index:2147483646;overflow:auto;background:{bg};color:{fg};font:18px/1.75 Georgia,serif;padding:28px 20px 56px 20px;';
+  const bar=document.createElement('div');
+  bar.style.cssText='max-width:700px;margin:0 auto 14px auto;display:flex;gap:8px;align-items:center;font:13px sans-serif;';
+  let sz=18;
   const box=document.createElement('div');
   box.style.cssText='max-width:700px;margin:0 auto;background:{card};padding:36px 40px;border-radius:12px;';
+  function mk(lbl,fn){{const b=document.createElement('button');b.textContent=lbl;b.style.cssText='padding:4px 10px;border-radius:6px;border:1px solid rgba(128,128,128,0.35);background:transparent;color:inherit;cursor:pointer;';b.onclick=fn;bar.appendChild(b);}}
+  mk('A-',()=>{{sz=Math.max(14,sz-2);ov.style.fontSize=sz+'px';}});
+  mk('A+',()=>{{sz=Math.min(28,sz+2);ov.style.fontSize=sz+'px';}});
+  mk('Light',()=>{{ov.style.background='#faf8f4';ov.style.color='#1c1917';box.style.background='#ffffff';}});
+  mk('Sepia',()=>{{ov.style.background='#f4ecd8';ov.style.color='#3b2f23';box.style.background='#fbf5e6';}});
+  mk('Dark',()=>{{ov.style.background='#141518';ov.style.color='#e7e5e4';box.style.background='#1c1e22';}});
+  const meta=document.createElement('span');meta.textContent='~'+mins+' min read';meta.style.marginLeft='auto';meta.style.opacity='0.7';bar.appendChild(meta);
+  mk('Close',()=>ov.remove());
+  ov.appendChild(bar);
   const h=document.createElement('h1');
   h.textContent=document.title||'Reader View';
   h.style.cssText='font-size:28px;line-height:1.3;margin:0 0 24px 0;';
   box.appendChild(h);
   const blocks=src.querySelectorAll('h2,h3,p,blockquote,li,pre');
   if(blocks.length){{ blocks.forEach(n=>{{ if(n.innerText&&n.innerText.trim().length>20){{ const p=document.createElement(n.tagName==='H2'||n.tagName==='H3'?n.tagName:'p'); p.textContent=n.innerText.trim(); p.style.margin='0 0 16px 0'; box.appendChild(p); }} }}); }}
-  else {{ const p=document.createElement('p'); p.textContent=src.innerText||''; box.appendChild(p); }}
+  else {{ const p=document.createElement('p'); p.textContent=rawTxt; box.appendChild(p); }}
   ov.appendChild(box);
   document.documentElement.appendChild(ov);
 }})();"#,

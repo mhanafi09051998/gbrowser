@@ -91,6 +91,8 @@ impl BrowserApp {
             open_panel: self.open_panel.clone(),
             show_bookmarks_bar: self.store.state.show_bookmarks_bar,
             speed_dials: self.store.state.speed_dials.clone(),
+            reading_list: self.store.state.reading_list.clone(),
+            saved_sessions: self.store.state.saved_sessions.clone(),
             search_engine: self.store.state.search_engine.clone(),
             profiles: self.profiles.clone(),
             active_profile: crate::storage::roots::active_profile().map(str::to_string),

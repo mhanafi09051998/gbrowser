@@ -63,6 +63,19 @@ fn empty(ui: &mut Ui, p: &Palette, text: &str) {
 }
 
 pub fn bookmarks(ui: &mut Ui, snap: &UiSnapshot, st: &mut UiState, p: &Palette, cmds: &mut Vec<UiCommand>) {
+    ui.horizontal(|ui| {
+        if ui.selectable_label(!st.bm_show_reading, "Bookmarks").on_hover_cursor(CursorIcon::PointingHand).clicked() {
+            st.bm_show_reading = false;
+        }
+        if ui.selectable_label(st.bm_show_reading, format!("Reading List ({})", snap.reading_list.len())).on_hover_cursor(CursorIcon::PointingHand).clicked() {
+            st.bm_show_reading = true;
+        }
+    });
+    ui.add_space(8.0);
+    if st.bm_show_reading {
+        reading_list(ui, snap, st, p, cmds);
+        return;
+    }
     pill_input(ui, p, &mut st.side_filter, "Search bookmarks...", Id::unique("side-filter"));
     ui.add_space(8.0);
     if !snap.current_url.is_empty() {
@@ -210,6 +223,26 @@ pub fn history(ui: &mut Ui, snap: &UiSnapshot, st: &mut UiState, p: &Palette, cm
         }
         if rm {
             cmds.push(UiCommand::RemoveHistoryEntry { url: h.url.clone(), visited_at: h.visited_at });
+        }
+    }
+}
+
+fn reading_list(ui: &mut Ui, snap: &UiSnapshot, st: &mut UiState, p: &Palette, cmds: &mut Vec<UiCommand>) {
+    if !snap.current_url.is_empty() && wide_button(ui, p, "Add Current Page to Reading List (Alt+Shift+D)", true).clicked() {
+        cmds.push(UiCommand::AddReadingItem);
+    }
+    ui.add_space(10.0);
+    if snap.reading_list.is_empty() {
+        empty(ui, p, "Reading List is empty.\nSave articles for later with Alt+Shift+D.");
+        return;
+    }
+    for (i, item) in snap.reading_list.iter().enumerate() {
+        let (open, rm) = row(ui, st, p, Id::unique(("rd", i)), &item.title, &item.url, "", true);
+        if open {
+            cmds.push(UiCommand::Navigate { input: item.url.clone() });
+        }
+        if rm {
+            cmds.push(UiCommand::RemoveReadingItem { url: item.url.clone() });
         }
     }
 }

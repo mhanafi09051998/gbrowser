@@ -8,6 +8,7 @@ mod crypto;
 mod export;
 mod format;
 pub mod gen;
+pub mod health;
 mod kdf;
 mod lockout;
 mod manager;

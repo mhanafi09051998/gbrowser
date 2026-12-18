@@ -164,7 +164,9 @@ impl BrowserApp {
             | UiCommand::ExportBookmarksHtml
             | UiCommand::ImportPasswordsCsv { .. }
             | UiCommand::ExportProfileBackup { .. }
-            | UiCommand::ImportProfileBackup { .. }) => self.handle_ext_menu_command(cmd),
+            | UiCommand::ImportProfileBackup { .. }
+            | UiCommand::RetryDownload { .. }
+            | UiCommand::VerifyDownloadHash { .. }) => self.handle_ext_menu_command(cmd),
             UiCommand::ConfirmDeleteBrowsingData => {
                 if self.confirm_delete_data() {
                     self.handle_menu_command(UiCommand::DeleteBrowsingData);

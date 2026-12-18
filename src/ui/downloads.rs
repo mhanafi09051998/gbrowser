@@ -123,6 +123,15 @@ pub fn show(ui: &mut Ui, snap: &UiSnapshot, p: &Palette, cmds: &mut Vec<UiComman
                                 path: d.path.to_string_lossy().into_owned(),
                             });
                         }
+                        if ui
+                            .add(egui::Button::new(RichText::new("SHA-256").size(12.0)))
+                            .on_hover_cursor(CursorIcon::PointingHand)
+                            .clicked()
+                        {
+                            cmds.push(UiCommand::VerifyDownloadHash {
+                                path: d.path.to_string_lossy().into_owned(),
+                            });
+                        }
                     });
                 }
                 DownloadStatus::Failed(err) => {
@@ -133,8 +142,8 @@ pub fn show(ui: &mut Ui, snap: &UiSnapshot, p: &Palette, cmds: &mut Vec<UiComman
                     );
                     ui.add_space(6.0);
                     if wide_button(ui, p, "Retry download", true).clicked() {
-                        cmds.push(UiCommand::Navigate {
-                            input: d.url.clone(),
+                        cmds.push(UiCommand::RetryDownload {
+                            url: d.url.clone(),
                         });
                     }
                 }
@@ -142,8 +151,8 @@ pub fn show(ui: &mut Ui, snap: &UiSnapshot, p: &Palette, cmds: &mut Vec<UiComman
                     ui.label(RichText::new("Cancelled").size(11.5).color(p.muted));
                     ui.add_space(6.0);
                     if wide_button(ui, p, "Download again", false).clicked() {
-                        cmds.push(UiCommand::Navigate {
-                            input: d.url.clone(),
+                        cmds.push(UiCommand::RetryDownload {
+                            url: d.url.clone(),
                         });
                     }
                 }

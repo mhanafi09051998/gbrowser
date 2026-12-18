@@ -150,6 +150,32 @@ pub fn show(ui: &mut Ui, snap: &UiSnapshot, st: &mut UiState, p: &Palette, cmds:
             }
         });
     });
+    ui.add_space(10.0);
+    card(ui, p, |ui| {
+        ui.label(RichText::new("Named Sessions").strong());
+        ui.label(RichText::new("Save all open tabs into a named snapshot to restore anytime.").size(11.5).color(p.muted));
+        ui.add_space(6.0);
+        pill_input(ui, p, &mut st.session_name_input, "Session name (e.g. Research)", Id::unique("s-sess-name"));
+        ui.add_space(6.0);
+        if wide_button(ui, p, "Save Current Session", false).clicked() && !st.session_name_input.trim().is_empty() {
+            cmds.push(UiCommand::SaveNamedSession { name: st.session_name_input.trim().to_string() });
+            st.session_name_input.clear();
+        }
+        for s in &snap.saved_sessions {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("{} ({} tabs)", s.name, s.tabs.len())).size(12.0));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add(egui::Button::new("Del").small()).on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                        cmds.push(UiCommand::DeleteNamedSession { name: s.name.clone() });
+                    }
+                    if ui.add(egui::Button::new("Restore").small()).on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                        cmds.push(UiCommand::RestoreNamedSession { name: s.name.clone() });
+                    }
+                });
+            });
+        }
+    });
 }
 
 fn setting_switch(ui: &mut Ui, p: &Palette, label: &str, on: bool, id: &str, cmds: &mut Vec<UiCommand>, cmd: UiCommand) {

@@ -131,6 +131,23 @@ impl BrowserApp {
                 self.toast = Some(crate::ui::Toast { text: msg, at: std::time::Instant::now() });
                 self.sync_ui();
             }
+            UiCommand::RetryDownload { url } => {
+                crate::fastdl::skip_next(&url);
+                self.navigate_active(&url);
+            }
+            UiCommand::VerifyDownloadHash { path } => {
+                let msg = match crate::downloads::file_sha256_hex(std::path::Path::new(&path)) {
+                    Ok(hex) => {
+                        #[cfg(windows)]
+                        let _ = crate::vault::clip::copy_sensitive(&hex);
+                        let short: String = hex.chars().take(16).collect();
+                        format!("SHA-256 copied: {short}...")
+                    }
+                    Err(e) => format!("SHA-256 failed: {e}"),
+                };
+                self.toast = Some(crate::ui::Toast { text: msg, at: std::time::Instant::now() });
+                self.sync_ui();
+            }
             _ => {}
         }
     }

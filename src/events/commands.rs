@@ -166,6 +166,42 @@ impl BrowserApp {
                     .args(["/C", "start", "", "ms-settings:defaultapps"])
                     .spawn();
             }
+            UiCommand::SaveNamedSession { name } => {
+                let tabs = self.snapshot_session_tabs();
+                let msg = if self.store.save_named_session(&name, tabs) {
+                    format!("Saved session '{}'", name.trim())
+                } else {
+                    "Provide a session name with at least one open webpage".into()
+                };
+                self.toast = Some(Toast { text: msg, at: std::time::Instant::now() });
+                self.sync_ui();
+            }
+            UiCommand::RestoreNamedSession { name } => {
+                let n = self.restore_named_session(&name);
+                self.toast = Some(Toast {
+                    text: format!("Restored {n} tab(s) from '{name}'"),
+                    at: std::time::Instant::now(),
+                });
+                self.sync_ui();
+            }
+            UiCommand::DeleteNamedSession { name } => {
+                self.store.delete_named_session(&name);
+                self.sync_ui();
+            }
+            UiCommand::AddReadingItem => {
+                if let Some(tab) = self.active_tab() {
+                    let added = self.store.add_reading_item(&tab.title.clone(), &tab.url.clone());
+                    self.toast = Some(Toast {
+                        text: if added { "Added to Reading List" } else { "Already in Reading List" }.into(),
+                        at: std::time::Instant::now(),
+                    });
+                    self.sync_ui();
+                }
+            }
+            UiCommand::RemoveReadingItem { url } => {
+                self.store.remove_reading_item(&url);
+                self.sync_ui();
+            }
             cmd @ (UiCommand::ToggleForceDarkSite
             | UiCommand::SetSitePermission { .. }
             | UiCommand::AddUserRule { .. }

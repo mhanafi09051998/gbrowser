@@ -131,6 +131,7 @@ impl BrowserApp {
             auto_lock_min: self.vault.auto_lock_min(),
             codes_left: self.vault.codes_left(),
             active_host: crate::vault::origin::host_of(&url),
+            health: crate::vault::health::audit(self.vault.entries()),
         })
     }
 }

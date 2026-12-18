@@ -170,7 +170,9 @@ impl BrowserApp {
                         self.store.record_visit(&title, &url);
                     }
                 }
-                if !loading {
+                if loading {
+                    self.apply_page_start_scripts(id, &url);
+                } else {
                     self.apply_page_enhancements(id, &url);
                 }
                 if !loading && id == self.active_tab_id && self.open_panel.as_deref() == Some("shields") {
