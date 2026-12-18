@@ -144,4 +144,23 @@ mod tests {
         let blob = seal_bytes(b"secret", "right-pass").unwrap();
         assert!(open_bytes(&blob, "wrong-pass").is_err());
     }
+
+    #[test]
+    fn short_passphrase_is_rejected() {
+        assert!(seal_bytes(b"payload", "123").is_err());
+    }
+
+    #[test]
+    fn truncated_or_bad_magic_rejected() {
+        assert!(open_bytes(b"BADHDR", "hunter2-test").is_err());
+        assert!(open_bytes(b"GBPR1short", "hunter2-test").is_err());
+    }
+
+    #[test]
+    fn tampered_ciphertext_is_rejected() {
+        let mut blob = seal_bytes(b"secret backup", "hunter2-test").unwrap();
+        let last = blob.len() - 1;
+        blob[last] ^= 0xff;
+        assert!(open_bytes(&blob, "hunter2-test").is_err());
+    }
 }

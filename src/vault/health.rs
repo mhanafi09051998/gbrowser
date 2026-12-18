@@ -59,4 +59,31 @@ mod tests {
         assert_eq!(s.weak, 1);
         assert_eq!(s.reused, 2);
     }
+
+    #[test]
+    fn empty_vault_has_zero_issues() {
+        let s = audit(&[]);
+        assert_eq!(s, HealthSummary { total: 0, weak: 0, reused: 0 });
+    }
+
+    #[test]
+    fn all_strong_unique_passes_cleanly() {
+        let items = vec![mk("1", "correct-horse-1"), mk("2", "battery-staple-2")];
+        let s = audit(&items);
+        assert_eq!(s, HealthSummary { total: 2, weak: 0, reused: 0 });
+    }
+
+    #[test]
+    fn three_way_reuse_counts_all_entries() {
+        let items = vec![mk("1", "shared-long-pw"), mk("2", "shared-long-pw"), mk("3", "shared-long-pw")];
+        let s = audit(&items);
+        assert_eq!(s.reused, 3);
+        assert_eq!(s.weak, 0);
+    }
+
+    #[test]
+    fn counts_unicode_chars_for_strength() {
+        let items = vec![mk("1", "ééééééééé")]; // 9 chars -> weak
+        assert_eq!(audit(&items).weak, 1);
+    }
 }

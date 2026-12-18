@@ -234,4 +234,18 @@ mod tests {
         mgr.clear_finished();
         assert!(mgr.items.is_empty());
     }
+
+    #[test]
+    fn sha256_computes_known_digest() {
+        let p = std::env::temp_dir().join(format!("gb-sha-{}.bin", std::process::id()));
+        std::fs::write(&p, b"abc").unwrap();
+        let hex = file_sha256_hex(&p).unwrap();
+        assert_eq!(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn sha256_errors_on_missing_file() {
+        assert!(file_sha256_hex(std::path::Path::new("Z:\\nonexistent-gb-file.bin")).is_err());
+    }
 }

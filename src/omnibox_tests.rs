@@ -95,6 +95,62 @@ fn recognizes_internal_newtab() {
 }
 
 #[test]
+fn strips_all_extended_tracker_params() {
+    let u = "https://shop.example.com/item?p=1&msclkid=a&yclid=b&ttclid=c&igshid=d&mc_cid=e&_hsenc=f&wickedid=g&vero_id=h&rb_clickid=i&spm=j";
+    assert_eq!(sanitize_navigation_url(u, true, true), Some("https://shop.example.com/item?p=1".into()));
+}
+
+#[test]
+fn removes_query_entirely_when_only_trackers() {
+    let u = "https://example.com/post?utm_source=x&fbclid=y";
+    assert_eq!(sanitize_navigation_url(u, true, true), Some("https://example.com/post".into()));
+}
+
+#[test]
+fn resolves_all_supported_bangs() {
+    for (q, host) in [
+        ("!g rust", "google.com"),
+        ("!ddg rust", "duckduckgo.com"),
+        ("!yt rust", "youtube.com"),
+        ("!w rust", "wikipedia.org"),
+        ("!so rust", "stackoverflow.com"),
+        ("!maps jakarta", "google.com/maps"),
+        ("!r rust", "reddit.com"),
+    ] {
+        assert!(resolve_input(q, true, true).contains(host), "{q}");
+    }
+}
+
+#[test]
+fn custom_search_engine_template_substitution() {
+    let eng = crate::storage::SearchEngine::Custom("https://kagi.com/search?q={q}".into());
+    assert_eq!(resolve_input_with_engine("rust lang", true, true, &eng), "https://kagi.com/search?q=rust+lang");
+}
+
+#[test]
+fn preserves_local_file_and_ipv6_loopback() {
+    assert_eq!(resolve_input("file:///C:/docs/a.html", true, true), "file:///C:/docs/a.html");
+    assert_eq!(resolve_input("http://[::1]:8080/test", true, true), "http://[::1]:8080/test");
+}
+
+#[test]
+fn preserves_domain_ports_and_paths() {
+    assert_eq!(resolve_input("example.com:8443/app", true, true), "https://example.com:8443/app");
+}
+
+#[test]
+fn idn_detector_handles_mixed_case_and_subdomains() {
+    assert!(is_suspicious_idn("sub.XN--e1afmkfd.xn--p1ai"));
+    assert!(!is_suspicious_idn("xnexample.com"));
+}
+
+#[test]
+fn ignores_empty_bang_argument() {
+    let out = resolve_input("!gh   ", true, true);
+    assert!(out.contains("google.com/search"));
+}
+
+#[test]
 fn bench_omnibox_resolve() {
     let start = Instant::now();
     for _ in 0..2000 {
