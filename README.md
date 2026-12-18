@@ -33,7 +33,7 @@
 ## Preview
 
 <p align="center">
-  <img src="assets/preview.png" alt="GBrowser v0.5.2 home page" width="100%" />
+  <img src="assets/preview.png" alt="GBrowser home page (native Rust UI)" width="100%" />
 </p>
 
 ## Download for Windows 10 / 11
