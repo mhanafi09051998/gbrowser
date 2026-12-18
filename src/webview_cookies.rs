@@ -19,6 +19,31 @@ pub fn delete_all(webview: &WebView) -> bool {
     manager(webview).is_some_and(|m| unsafe { m.DeleteAllCookies().is_ok() })
 }
 
+/// Deletes cookies matching `url` (host and subdomains).
+pub fn delete_for_url(webview: &WebView, url: &str) -> bool {
+    let Some(m) = manager(webview) else {
+        return false;
+    };
+    let handler = GetCookiesCompletedHandler::create(Box::new(move |_hr, list| {
+        if let Some(l) = list {
+            let mut n = 0u32;
+            unsafe {
+                let _ = l.Count(&mut n);
+                for i in 0..n {
+                    if let Ok(cookie) = l.GetValueAtIndex(i) {
+                        let _ = m.DeleteCookie(&cookie);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }));
+    let Some(m2) = manager(webview) else {
+        return false;
+    };
+    unsafe { m2.GetCookies(&HSTRING::from(url), &handler).is_ok() }
+}
+
 /// Asynchronously counts the cookies the profile would send to `url`; the answer comes back as
 /// `AppEvent::CookieCount`. Only the number is kept, never names or values.
 pub fn request_count(webview: &WebView, url: &str, proxy: Proxy) {

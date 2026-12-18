@@ -6,8 +6,8 @@ use eframe::egui;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Instant;
 
-/// Window size + sidebar + chrome height: when any of these change the webviews are re-laid out.
-type LayoutKey = (u32, u32, u32, u32);
+/// Window size + rail + sidebar + chrome + split key: when any change, webviews re-lay out.
+type LayoutKey = (u32, u32, u32, u32, u32, u64, u32);
 
 pub struct ShellApp {
     app: BrowserApp,
@@ -15,6 +15,7 @@ pub struct ShellApp {
     ui: UiState,
     layout_key: Option<LayoutKey>,
     light: Option<bool>,
+    eco_qos: Option<bool>,
 }
 
 impl ShellApp {
@@ -33,6 +34,7 @@ impl ShellApp {
             ui: UiState::default(),
             layout_key: None,
             light: None,
+            eco_qos: None,
         })
     }
 
@@ -41,8 +43,11 @@ impl ShellApp {
         (
             w,
             h,
+            self.app.rail_w(),
             crate::layout::sidebar_width(self.app.open_panel.is_some(), w),
             self.app.chrome_height(),
+            self.app.split_tab_id.unwrap_or(0),
+            (self.app.split_ratio * 1000.0).round() as u32,
         )
     }
 
@@ -58,6 +63,14 @@ impl ShellApp {
 impl eframe::App for ShellApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        let bg = ctx.input(|i| {
+            let v = i.viewport();
+            v.focused == Some(false) || v.minimized == Some(true)
+        });
+        if self.eco_qos != Some(bg) {
+            self.eco_qos = Some(bg);
+            crate::memory::set_eco_qos(bg);
+        }
         self.app.window.update(&ctx);
         if ctx.input(|i| i.viewport().close_requested()) && !self.app.allow_close {
             if self.app.should_confirm_close() {
@@ -71,6 +84,16 @@ impl eframe::App for ShellApp {
         while let Ok(ev) = self.rx.try_recv() {
             self.app.handle_user_event(ev);
         }
+        let dropped = ctx.input(|i| i.raw.dropped_files.clone());
+        for f in dropped {
+            let p = f.path();
+            if p.exists() {
+                let s = p.to_string_lossy().replace("\\\\?\\", "");
+                let url = format!("file:///{}", s.replace('\\', "/"));
+                let _ = self.app.create_tab(url);
+            }
+        }
+        self.ui.load_favicons(&ctx, self.app.take_pending_favicons());
         self.app.vault_tick(&ctx);
         self.app.store.flush_if_due();
         self.app.flush_blocked_if_due();
@@ -87,6 +110,9 @@ impl eframe::App for ShellApp {
         self.relayout_if_needed();
 
         let focus = self.app.focus_req.take();
+        if self.app.palette_req.take() {
+            self.ui.open_palette();
+        }
         let commands = {
             let snap = self.app.snapshot.borrow();
             ui::draw(ui, &snap, &mut self.ui, focus)

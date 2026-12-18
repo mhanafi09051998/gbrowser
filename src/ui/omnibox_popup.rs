@@ -237,6 +237,7 @@ mod tests {
                 title: "Rust Book".into(),
                 url: "https://doc.rust-lang.org/book/".into(),
                 created_at: 1,
+                folder: String::new(),
             }],
             history: vec![
                 HistoryEntry {

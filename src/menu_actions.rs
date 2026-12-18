@@ -29,6 +29,7 @@ impl BrowserApp {
         self.menu_open = false;
         if self.find_open {
             self.find_open = false;
+            self.find_match = (0, 0);
             self.run_in_active("getSelection().removeAllRanges();");
             self.update_layout();
         }
@@ -154,6 +155,16 @@ impl BrowserApp {
                     let _ = Command::new(opener).arg(dir).spawn();
                 }
             }
+            cmd @ (UiCommand::CancelDownload { .. }
+            | UiCommand::ClearDownloads
+            | UiCommand::OpenDownloadedFile { .. }
+            | UiCommand::RevealDownloadedFile { .. }
+            | UiCommand::ImportBrowserBookmarks { .. }
+            | UiCommand::ImportBookmarksHtml { .. }
+            | UiCommand::ExportBookmarksHtml
+            | UiCommand::ImportPasswordsCsv { .. }
+            | UiCommand::ExportProfileBackup { .. }
+            | UiCommand::ImportProfileBackup { .. }) => self.handle_ext_menu_command(cmd),
             UiCommand::ConfirmDeleteBrowsingData => {
                 if self.confirm_delete_data() {
                     self.handle_menu_command(UiCommand::DeleteBrowsingData);
@@ -181,14 +192,13 @@ impl BrowserApp {
             UiCommand::FindOpen => {
                 self.menu_open = false;
                 self.find_open = true;
+                self.find_match = (0, 0);
                 self.focus_req.set(FocusReq::Find);
                 self.update_layout();
                 self.sync_ui();
             }
             UiCommand::FindQuery { text, backwards } => {
-                if let Ok(q) = serde_json::to_string(&text) {
-                    self.run_in_active(&format!("window.find({q},false,{backwards},true);"));
-                }
+                self.run_in_active(&crate::tabs::find_js(&text, backwards));
             }
             UiCommand::ToggleMemorySaver => {
                 let on = !self.store.state.memory_saver;
@@ -212,6 +222,11 @@ impl BrowserApp {
             }
             UiCommand::CancelClose => {
                 self.close_confirm_open = false;
+                self.sync_ui();
+            }
+            UiCommand::ToggleCommandPalette => {
+                self.menu_open = false;
+                self.palette_req.set(true);
                 self.sync_ui();
             }
             UiCommand::ExitApp => self.request_close(),

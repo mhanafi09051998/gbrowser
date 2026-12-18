@@ -40,11 +40,22 @@ pub fn run() -> eframe::Result {
         width: 64,
         height: 64,
     };
-    let viewport = eframe::egui::ViewportBuilder::default()
+    let mut viewport = eframe::egui::ViewportBuilder::default()
         .with_title("GBrowser")
         .with_icon(icon)
         .with_inner_size([1280.0, 820.0])
         .with_min_inner_size([640.0, 480.0]);
+    if !crate::instance::launch_args().private {
+        let store = crate::storage::BrowserStore::load_default();
+        if let Some(b) = store.state.window_bounds {
+            if b.w >= 640.0 && b.h >= 480.0 {
+                viewport = viewport
+                    .with_inner_size([b.w, b.h])
+                    .with_position([b.x, b.y])
+                    .with_maximized(b.maximized);
+            }
+        }
+    }
     let options = eframe::NativeOptions {
         viewport,
         persist_window: false,

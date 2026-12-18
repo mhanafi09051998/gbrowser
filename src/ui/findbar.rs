@@ -28,7 +28,9 @@ pub fn show(
         st.focus = FocusReq::None;
     }
     let btn = 30.0;
-    let input = Rect::from_min_max(r.min, Pos2::new(r.max.x - 3.0 * btn - 6.0, r.max.y));
+    let has_cnt = snap.find_match.1 > 0 && !st.find_text.is_empty();
+    let cnt_w = if has_cnt { 52.0 } else { 0.0 };
+    let input = Rect::from_min_max(r.min, Pos2::new(r.max.x - 3.0 * btn - 6.0 - cnt_w, r.max.y));
     let before = st.find_text.clone();
     let out = ui
         .scope_builder(
@@ -53,7 +55,17 @@ pub fn show(
         cmds.push(query(&st.find_text, shift));
         ui.memory_mut(|m| m.request_focus(id));
     }
-    let mut x = input.max.x + 6.0;
+    if has_cnt {
+        let cr = Rect::from_min_size(Pos2::new(input.max.x + 2.0, r.min.y), Vec2::new(cnt_w - 4.0, 32.0));
+        ui.painter().text(
+            cr.center(),
+            eframe::egui::Align2::CENTER_CENTER,
+            format!("{}/{}", snap.find_match.0, snap.find_match.1),
+            FontId::proportional(11.5),
+            p.muted,
+        );
+    }
+    let mut x = input.max.x + 6.0 + cnt_w;
     for (icon, tip, back) in [(Icon::Up, "Previous (Shift+Enter)", true), (Icon::Down, "Next (Enter)", false)] {
         let b = Rect::from_min_size(Pos2::new(x, r.min.y + 1.0), Vec2::splat(btn));
         x += btn;

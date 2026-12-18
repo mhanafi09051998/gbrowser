@@ -12,6 +12,7 @@ pub struct Win {
     size: Cell<(u32, u32)>,
     scale: Cell<f32>,
     fullscreen: Cell<bool>,
+    bounds: Cell<Option<crate::storage::WindowBounds>>,
 }
 
 impl Win {
@@ -22,19 +23,48 @@ impl Win {
             size: Cell::new(size),
             scale: Cell::new(scale.max(0.5)),
             fullscreen: Cell::new(false),
+            bounds: Cell::new(None),
         }
     }
 
     /// Refreshes size / scale / fullscreen from egui. Call once per frame.
     pub fn update(&self, ctx: &egui::Context) {
-        let (rect, native, full) = ctx.input(|i| {
+        let (rect, outer, native, full, max) = ctx.input(|i| {
             let v = i.viewport();
-            (v.inner_rect, v.native_pixels_per_point, v.fullscreen)
+            (
+                v.inner_rect,
+                v.outer_rect,
+                v.native_pixels_per_point,
+                v.fullscreen,
+                v.maximized.unwrap_or(false),
+            )
         });
         if let Some(r) = rect {
             let w = r.width().round().max(1.0) as u32;
             let h = r.height().round().max(1.0) as u32;
             self.size.set((w, h));
+            let pos = outer.map(|o| o.min).unwrap_or(r.min);
+            if !max && w >= 640 && h >= 480 {
+                self.bounds.set(Some(crate::storage::WindowBounds {
+                    x: pos.x,
+                    y: pos.y,
+                    w: r.width(),
+                    h: r.height(),
+                    maximized: false,
+                }));
+            } else if max {
+                let prev = self.bounds.get().unwrap_or(crate::storage::WindowBounds {
+                    x: pos.x,
+                    y: pos.y,
+                    w: 1280.0,
+                    h: 820.0,
+                    maximized: true,
+                });
+                self.bounds.set(Some(crate::storage::WindowBounds {
+                    maximized: true,
+                    ..prev
+                }));
+            }
         }
         if let Some(s) = native {
             self.scale.set(s.max(0.5));
@@ -42,6 +72,10 @@ impl Win {
         if let Some(f) = full {
             self.fullscreen.set(f);
         }
+    }
+
+    pub fn last_bounds(&self) -> Option<crate::storage::WindowBounds> {
+        self.bounds.get()
     }
 
     /// Client-area size in logical pixels.
@@ -79,6 +113,21 @@ impl Win {
 
     pub fn hwnd(&self) -> isize {
         self.hwnd
+    }
+
+    pub fn bring_to_front(&self) {
+        #[cfg(windows)]
+        unsafe {
+            use windows::Win32::Foundation::HWND;
+            use windows::Win32::UI::WindowsAndMessaging::{
+                IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE,
+            };
+            let h = HWND(self.hwnd as *mut _);
+            if IsIconic(h).as_bool() {
+                let _ = ShowWindow(h, SW_RESTORE);
+            }
+            let _ = SetForegroundWindow(h);
+        }
     }
 }
 

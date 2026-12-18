@@ -76,7 +76,7 @@ pub fn show(ui: &mut Ui, snap: &UiSnapshot, st: &mut UiState, p: &Palette, cmds:
                 ui.add_space(24.0);
                 search(ui, st, p, cw, cmds);
                 ui.add_space(28.0);
-                dials::show(ui, st, p, cw, cmds);
+                dials::show(ui, snap, st, p, cw, cmds);
                 ui.add_space(26.0);
                 pills(ui, p, cw);
             });

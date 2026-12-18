@@ -15,12 +15,21 @@ pub fn attach_windows_hooks(
     webview: &WebView,
     id: u64,
     privacy: Arc<PrivacyEngine>,
+    permissions: Arc<std::sync::RwLock<std::collections::HashMap<String, crate::storage::SitePermissions>>>,
     proxy: Proxy,
 ) {
     let controller = webview.controller();
 
-    crate::webview_activity::attach_activity(webview, id, proxy.clone(), Arc::clone(&privacy));
+    crate::webview_activity::attach_activity(
+        webview,
+        id,
+        proxy.clone(),
+        Arc::clone(&privacy),
+        permissions,
+    );
     crate::webview_shields::attach_shields(webview, privacy, proxy.clone());
+    crate::webview_favicon::attach_favicon(webview, id, proxy.clone());
+    crate::webview_context::attach_context_menu(webview, proxy.clone());
 
     unsafe {
         let mut accel_token = 0i64;
@@ -45,9 +54,12 @@ pub fn attach_windows_hooks(
 
                 let action = if ctrl && shift && !alt {
                     match vkey {
+                        0x42 => Some(ShortcutAction::Menu(crate::ui::UiCommand::ToggleBookmarksBar)), // Ctrl+Shift+B
+                        0x53 => Some(ShortcutAction::Menu(crate::ui::UiCommand::CaptureScreenshot)),  // Ctrl+Shift+S
                         0x54 => Some(ShortcutAction::ReopenClosedTab),          // Ctrl+Shift+T
                         0x52 => Some(ShortcutAction::Reload),                   // Ctrl+Shift+R
                         0x49 => Some(ShortcutAction::OpenDevTools),             // Ctrl+Shift+I
+                        0x50 => Some(ShortcutAction::CommandPalette),           // Ctrl+Shift+P
                         v if v == u32::from(VK_TAB.0) => Some(ShortcutAction::PrevTab),
                         _ => None,
                     }
@@ -56,15 +68,23 @@ pub fn attach_windows_hooks(
                         0x54 => Some(ShortcutAction::NewTab),                   // T
                         0x57 => Some(ShortcutAction::CloseActiveTab),           // W
                         0x4C => Some(ShortcutAction::FocusAddressBar),          // L
+                        0x4B => Some(ShortcutAction::CommandPalette),           // K
+                        0xDC => Some(ShortcutAction::ToggleSplitView),          // Ctrl+\
+                        0xBC => Some(ShortcutAction::TogglePanel("settings")),  // Ctrl+,
                         0x52 => Some(ShortcutAction::Reload),                   // R
                         0x44 => Some(ShortcutAction::ToggleBookmark),           // D
                         0x42 => Some(ShortcutAction::TogglePanel("bookmarks")), // B
                         0x48 => Some(ShortcutAction::TogglePanel("history")),   // H
+                        0x4A => Some(ShortcutAction::TogglePanel("downloads")), // J
                         0x4D => Some(ShortcutAction::MuteActiveTab),            // M
                         0x31..=0x39 => Some(ShortcutAction::SwitchTabIndex((vkey - 0x31) as usize)),
                         v if v == u32::from(VK_TAB.0) => Some(ShortcutAction::NextTab),
                         _ => None,
                     }
+                } else if !ctrl && shift && !alt && vkey == 0x1B {
+                    Some(ShortcutAction::Menu(crate::ui::UiCommand::ToggleTaskManager)) // Shift+Esc
+                } else if alt && !ctrl && !shift && vkey == 0x52 {
+                    Some(ShortcutAction::Menu(crate::ui::UiCommand::ToggleReaderMode))  // Alt+R
                 } else if !ctrl && !alt && vkey == u32::from(VK_F5.0) {
                     Some(ShortcutAction::Reload)
                 } else if !ctrl && !alt && vkey == u32::from(VK_F12.0) {

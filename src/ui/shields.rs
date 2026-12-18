@@ -1,9 +1,9 @@
 //! Shields panel: master / per-site / HTTPS-only switches, counters and filter-list freshness.
 use super::icons::{self, Icon};
 use super::theme::Palette;
-use super::widgets::{card, now_secs, switch, wide_button};
-use super::{cookies, UiCommand, UiSnapshot};
-use eframe::egui::{self, containers::Sides, CornerRadius, RichText, Sense, Ui, Vec2};
+use super::widgets::{card, now_secs, pill_input, switch, wide_button};
+use super::{cookies, UiCommand, UiSnapshot, UiState};
+use eframe::egui::{self, containers::Sides, CornerRadius, Id, Key, RichText, Sense, Ui, Vec2};
 
 /// "just now", "5m ago", "3h ago", "2d ago".
 pub fn ago(now: u64, ts: u64) -> String {
@@ -32,7 +32,7 @@ fn toggle_card(ui: &mut Ui, p: &Palette, name: &str, desc: &str, on: bool, salt:
     })
 }
 
-pub fn show(ui: &mut Ui, snap: &UiSnapshot, p: &Palette, cmds: &mut Vec<UiCommand>) {
+pub fn show(ui: &mut Ui, snap: &UiSnapshot, st: &mut UiState, p: &Palette, cmds: &mut Vec<UiCommand>) {
     let host = if snap.site_host.is_empty() { "Global Protection" } else { snap.site_host.as_str() };
     card(ui, p, |ui| {
         ui.horizontal(|ui| {
@@ -96,6 +96,38 @@ pub fn show(ui: &mut Ui, snap: &UiSnapshot, p: &Palette, cmds: &mut Vec<UiComman
         ui.add_space(6.0);
         if wide_button(ui, p, "Switch theme", false).clicked() {
             cmds.push(UiCommand::ToggleTheme);
+        }
+    });
+    ui.add_space(10.0);
+    card(ui, p, |ui| {
+        ui.label(RichText::new("Element & Custom Rules").strong());
+        ui.label(
+            RichText::new(format!("{} custom cosmetic/network rules saved", snap.user_rules_count))
+                .size(11.5)
+                .color(p.muted),
+        );
+        ui.add_space(6.0);
+        if !snap.site_host.is_empty() && wide_button(ui, p, "Pick element to block", false).clicked() {
+            cmds.push(UiCommand::StartElementPicker);
+        }
+        ui.add_space(6.0);
+        let r = pill_input(ui, p, &mut st.user_rule_input, "Adblock rule (e.g. ||ads.example.com^)", Id::unique("usr-rule"));
+        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+        ui.add_space(6.0);
+        if (wide_button(ui, p, "Add rule", false).clicked() || enter) && !st.user_rule_input.trim().is_empty() {
+            cmds.push(UiCommand::AddUserRule { rule: st.user_rule_input.trim().to_string() });
+            st.user_rule_input.clear();
+        }
+        ui.add_space(8.0);
+        let lr = pill_input(ui, p, &mut st.custom_list_input, "Custom filter list HTTPS URL", Id::unique("custom-list"));
+        let lenter = lr.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+        ui.add_space(6.0);
+        if (wide_button(ui, p, "Subscribe list", false).clicked() || lenter) && !st.custom_list_input.trim().is_empty() {
+            cmds.push(UiCommand::AddCustomFilterList { url: st.custom_list_input.trim().to_string() });
+            st.custom_list_input.clear();
+        }
+        for u in &snap.custom_lists {
+            ui.label(RichText::new(u).size(11.0).color(p.muted));
         }
     });
     ui.add_space(10.0);

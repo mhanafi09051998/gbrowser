@@ -60,6 +60,9 @@ pub fn show(ui: &mut Ui, snap: &UiSnapshot, st: &mut UiState, p: &Palette, cmds:
     }
     if item(ui, p, Icon::MWindow, "New window", "Ctrl+N", false) { out.push((UiCommand::NewWindow, false)); }
     if item(ui, p, Icon::MPrivate, "New private window", "Ctrl+Shift+N", false) { out.push((UiCommand::NewPrivateWindow, false)); }
+    if item(ui, p, Icon::MWindow, "Container tab (Work)", "", false) {
+        out.push((UiCommand::NewContainerTab { container: "work".into() }, false));
+    }
     sep(ui, p);
     let side = if snap.open_panel.is_some() { "On" } else { "Off" };
     if item(ui, p, Icon::MSidebar, "Sidebar", side, false) { out.push((UiCommand::ToggleSidebar, false)); }
@@ -73,7 +76,12 @@ pub fn show(ui: &mut Ui, snap: &UiSnapshot, st: &mut UiState, p: &Palette, cmds:
             out.push((UiCommand::TogglePanel { panel: panel.into() }, false));
         }
     }
-    if item(ui, p, Icon::MDownload, "Downloads folder", "", false) { out.push((UiCommand::OpenDownloads, false)); }
+    if item(ui, p, Icon::MDownload, "Downloads", "Ctrl+J", false) {
+        out.push((UiCommand::TogglePanel { panel: "downloads".into() }, false));
+    }
+    if item(ui, p, Icon::MSidebar, "Settings", "Ctrl+,", false) {
+        out.push((UiCommand::TogglePanel { panel: "settings".into() }, false));
+    }
     let del = if st.delete_confirm { "Click again to confirm" } else { "Delete browsing data" };
     let key = if st.delete_confirm { "" } else { "Ctrl+Shift+Del" };
     if item(ui, p, Icon::MTrash, del, key, true) {
@@ -88,6 +96,17 @@ pub fn show(ui: &mut Ui, snap: &UiSnapshot, st: &mut UiState, p: &Palette, cmds:
     sep(ui, p);
     zoom_row(ui, snap, p, &mut out);
     sep(ui, p);
+    if item(ui, p, Icon::MFind, "Command Palette", "Ctrl+K", false) {
+        out.push((UiCommand::ToggleCommandPalette, false));
+    }
+    let split_s = if snap.split_tab_id.is_some() { "On" } else { "Off" };
+    if item(ui, p, Icon::MWindow, "Split View", split_s, false) {
+        out.push((UiCommand::ToggleSplitView { id: None }, false));
+    }
+    let vt_s = if snap.vertical_tabs { "On" } else { "Off" };
+    if item(ui, p, Icon::MSidebar, "Vertical tabs", vt_s, false) {
+        out.push((UiCommand::ToggleVerticalTabs, true));
+    }
     if item(ui, p, Icon::MPrint, "Print\u{2026}", "Ctrl+P", false) { out.push((UiCommand::Print, false)); }
     if item(ui, p, Icon::MFind, "Find in page\u{2026}", "Ctrl+F", false) { out.push((UiCommand::FindOpen, false)); }
     if item(ui, p, Icon::MShield, "Developer Tools", "F12", false) { out.push((UiCommand::OpenDevTools, false)); }

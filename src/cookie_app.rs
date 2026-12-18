@@ -21,8 +21,21 @@ impl BrowserApp {
                 let text = if ok { "Cookies deleted" } else { "Open a web page first, then try again" };
                 self.toast = Some(Toast { text: text.into(), at: Instant::now() });
                 self.cookie_count = None;
-                // WebView2 applies the delete asynchronously, so an immediate count would still
-                // see the old cookies. Ask again shortly after.
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(400));
+                    let _ = proxy.send_event(crate::AppEvent::CookieRecount);
+                });
+            }
+            UiCommand::DeleteSiteCookies => {
+                let ok = self.delete_site_cookies();
+                let text = if ok {
+                    "Site cookies cleared"
+                } else {
+                    "Open a web page first, then try again"
+                };
+                self.toast = Some(Toast { text: text.into(), at: Instant::now() });
+                self.cookie_count = None;
                 let proxy = self.proxy.clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_millis(400));
@@ -41,6 +54,16 @@ impl BrowserApp {
             return self.tabs.iter().find_map(|t| t.webview.as_ref()).is_some_and(crate::webview_cookies::delete_all);
         }
         #[allow(unreachable_code)]
+        false
+    }
+
+    pub(crate) fn delete_site_cookies(&self) -> bool {
+        #[cfg(windows)]
+        if let Some(t) = self.active_tab() {
+            if let (Some(wv), true) = (t.webview.as_ref(), t.url.starts_with("http")) {
+                return crate::webview_cookies::delete_for_url(wv, &t.url);
+            }
+        }
         false
     }
 

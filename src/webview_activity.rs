@@ -1,9 +1,16 @@
 //! Tracks per-tab activity that must prevent the memory saver from discarding the tab:
 //! camera/microphone requests and in-flight downloads.
-use crate::AppEvent;
+use crate::downloads::{
+    next_download_id, now_secs, register_cancel_token, DownloadEvent, DownloadItem, DownloadStatus,
+    SpeedMeter,
+};
 use crate::shell::Proxy;
+use crate::AppEvent;
+use std::sync::atomic::Ordering;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
-use webview2_com::{DownloadStartingEventHandler, PermissionRequestedEventHandler, StateChangedEventHandler};
+use webview2_com::{
+    BytesReceivedChangedEventHandler, DownloadStartingEventHandler, StateChangedEventHandler,
+};
 use windows::core::Interface;
 use wry::{WebView, WebViewExtWindows};
 
@@ -48,6 +55,20 @@ fn spawn_fast(proxy: Proxy, id: u64, url: String, total: u64, path: String) {
     let _ = proxy.send_event(AppEvent::TabDownload { id, started: true });
     let dest = crate::fastdl::unique_path(std::path::Path::new(&path));
     let name = dest.file_name().and_then(|n| n.to_str()).unwrap_or("file").to_string();
+    let dl_id = next_download_id();
+    let cancel = register_cancel_token(dl_id);
+    let _ = proxy.send_event(AppEvent::DownloadUpdate(DownloadEvent::Started(DownloadItem {
+        id: dl_id,
+        file_name: name.clone(),
+        url: url.clone(),
+        path: dest.clone(),
+        total_bytes: total,
+        downloaded_bytes: 0,
+        speed_bps: 0,
+        status: DownloadStatus::Active,
+        fast_mode: true,
+        started_at: now_secs(),
+    })));
     let mb = total >> 20;
     let leave = proxy.clone();
     std::thread::spawn(move || {
@@ -57,11 +78,36 @@ fn spawn_fast(proxy: Proxy, id: u64, url: String, total: u64, path: String) {
     });
     let _ = proxy.send_event(AppEvent::Notice(format!("Downloading {name} ({mb} MB) ...")));
     std::thread::spawn(move || {
-        let res = crate::fastdl::download(&url, total, &dest);
+        let meter = SpeedMeter::new();
+        let p_prog = proxy.clone();
+        let res = crate::fastdl::download_with_progress(&url, total, &dest, &cancel, move |bytes| {
+            let _ = p_prog.send_event(AppEvent::DownloadUpdate(DownloadEvent::Progress {
+                id: dl_id,
+                downloaded: bytes,
+                total,
+                speed_bps: meter.bps(bytes),
+            }));
+        });
         let _ = proxy.send_event(AppEvent::TabDownload { id, started: false });
         let msg = match res {
-            Ok(()) => format!("Downloaded {name} to Downloads"),
+            Ok(()) => {
+                let _ = proxy.send_event(AppEvent::DownloadUpdate(DownloadEvent::Completed {
+                    id: dl_id,
+                    path: dest.clone(),
+                }));
+                format!("Downloaded {name} to Downloads")
+            }
+            Err(_) if cancel.load(Ordering::Relaxed) => {
+                let _ = proxy.send_event(AppEvent::DownloadUpdate(DownloadEvent::Cancelled {
+                    id: dl_id,
+                }));
+                format!("Cancelled {name}")
+            }
             Err(e) => {
+                let _ = proxy.send_event(AppEvent::DownloadUpdate(DownloadEvent::Failed {
+                    id: dl_id,
+                    error: e.clone(),
+                }));
                 // Do not lose the file: hand the URL back to the normal WebView2 download.
                 crate::fastdl::skip_next(&url);
                 let _ = proxy.send_event(AppEvent::OpenUrlInNewTab(url.clone()));
@@ -77,27 +123,13 @@ pub fn attach_activity(
     id: u64,
     proxy: Proxy,
     privacy: std::sync::Arc<crate::privacy::PrivacyEngine>,
+    permissions: std::sync::Arc<
+        std::sync::RwLock<std::collections::HashMap<String, crate::storage::SitePermissions>>,
+    >,
 ) {
     let core = webview.webview();
+    crate::webview_perms::attach_permissions(&core, id, proxy.clone(), permissions);
     unsafe {
-        let capture_proxy = proxy.clone();
-        let mut token = 0i64;
-        let _ = core.add_PermissionRequested(
-            &PermissionRequestedEventHandler::create(Box::new(move |_, args| {
-                if let Some(args) = args {
-                    let mut kind = COREWEBVIEW2_PERMISSION_KIND_UNKNOWN_PERMISSION;
-                    args.PermissionKind(&mut kind)?;
-                    if kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE
-                        || kind == COREWEBVIEW2_PERMISSION_KIND_CAMERA
-                    {
-                        let _ = capture_proxy.send_event(AppEvent::TabCapture { id });
-                    }
-                }
-                Ok(())
-            })),
-            &mut token,
-        );
-
         let Ok(core4) = core.cast::<ICoreWebView2_4>() else {
             return;
         };
@@ -133,6 +165,61 @@ pub fn attach_activity(
                     }
                 }
                 let _ = proxy.send_event(AppEvent::TabDownload { id, started: true });
+                let dl_id = next_download_id();
+                let cancel_flag = register_cancel_token(dl_id);
+                let dest_path = std::path::PathBuf::from(&path);
+                let file_name = dest_path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("download")
+                    .to_string();
+                let mut total = 0i64;
+                let _ = op.TotalBytesToReceive(&mut total);
+                let total_u = total.max(0) as u64;
+                let _ = proxy.send_event(AppEvent::DownloadUpdate(DownloadEvent::Started(
+                    DownloadItem {
+                        id: dl_id,
+                        file_name,
+                        url: uri.clone(),
+                        path: dest_path.clone(),
+                        total_bytes: total_u,
+                        downloaded_bytes: 0,
+                        speed_bps: 0,
+                        status: DownloadStatus::Active,
+                        fast_mode: false,
+                        started_at: now_secs(),
+                    },
+                )));
+                let meter = std::sync::Arc::new(SpeedMeter::new());
+                let prog_proxy = proxy.clone();
+                let prog_cancel = std::sync::Arc::clone(&cancel_flag);
+                let mut bytes_token = 0i64;
+                let _ = op.add_BytesReceivedChanged(
+                    &BytesReceivedChangedEventHandler::create(Box::new(move |sender, _| {
+                        let Some(sender) = sender else {
+                            return Ok(());
+                        };
+                        if prog_cancel.load(Ordering::Relaxed) {
+                            let _ = sender.Cancel();
+                            return Ok(());
+                        }
+                        let mut got = 0i64;
+                        let mut tot = 0i64;
+                        let _ = sender.BytesReceived(&mut got);
+                        let _ = sender.TotalBytesToReceive(&mut tot);
+                        let got_u = got.max(0) as u64;
+                        let _ = prog_proxy.send_event(AppEvent::DownloadUpdate(
+                            DownloadEvent::Progress {
+                                id: dl_id,
+                                downloaded: got_u,
+                                total: tot.max(0) as u64,
+                                speed_bps: meter.bps(got_u),
+                            },
+                        ));
+                        Ok(())
+                    })),
+                    &mut bytes_token,
+                );
                 let end_proxy = proxy.clone();
                 let mut state_token = 0i64;
                 op.add_StateChanged(
@@ -144,6 +231,25 @@ pub fn attach_activity(
                         sender.State(&mut state)?;
                         if state != COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS {
                             let _ = end_proxy.send_event(AppEvent::TabDownload { id, started: false });
+                            if state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED {
+                                let _ = end_proxy.send_event(AppEvent::DownloadUpdate(
+                                    DownloadEvent::Completed {
+                                        id: dl_id,
+                                        path: dest_path.clone(),
+                                    },
+                                ));
+                            } else if cancel_flag.load(Ordering::Relaxed) {
+                                let _ = end_proxy.send_event(AppEvent::DownloadUpdate(
+                                    DownloadEvent::Cancelled { id: dl_id },
+                                ));
+                            } else {
+                                let _ = end_proxy.send_event(AppEvent::DownloadUpdate(
+                                    DownloadEvent::Failed {
+                                        id: dl_id,
+                                        error: "interrupted".into(),
+                                    },
+                                ));
+                            }
                         }
                         Ok(())
                     })),

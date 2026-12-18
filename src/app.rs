@@ -7,8 +7,9 @@ use crate::storage::{self, BrowserStore};
 use crate::tabs::Tab;
 use crate::ui::{FocusReq, Toast, UiSnapshot, UpdateBanner};
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use wry::WebContext;
 use wry::WebView;
 #[cfg(windows)]
@@ -17,6 +18,7 @@ use wry::{Theme, WebViewExtWindows};
 pub(crate) struct BrowserApp {
     pub(crate) window: Win,
     pub(crate) web_context: WebContext,
+    pub(crate) container_contexts: HashMap<String, WebContext>,
     pub(crate) private: bool,
     pub(crate) browser_args: String,
     pub(crate) tabs: Vec<Tab>,
@@ -27,19 +29,31 @@ pub(crate) struct BrowserApp {
     pub(crate) ext_busy: bool,
     pub(crate) store: BrowserStore,
     pub(crate) privacy: Arc<PrivacyEngine>,
+    pub(crate) permissions: Arc<RwLock<HashMap<String, crate::storage::SitePermissions>>>,
     pub(crate) is_light_theme: Arc<AtomicBool>,
     pub(crate) proxy: Proxy,
     pub(crate) blocked_deadline: Option<std::time::Instant>,
+    pub(crate) picker_active: bool,
     /// What the egui front-end draws; rebuilt by `sync_ui`.
     pub(crate) snapshot: RefCell<UiSnapshot>,
     /// One-shot request for the front-end to focus a text field.
     pub(crate) focus_req: Cell<FocusReq>,
+    pub(crate) palette_req: Cell<bool>,
     pub(crate) menu_open: bool,
     pub(crate) find_open: bool,
+    pub(crate) find_match: (u32, u32),
+    pub(crate) qr_open: bool,
+    pub(crate) task_mgr_open: bool,
+    pub(crate) task_rows: Vec<crate::task_manager::ProcessRow>,
+    pub(crate) mem_tick_count: u32,
     pub(crate) close_confirm_open: bool,
     pub(crate) allow_close: bool,
     pub(crate) shutdown_done: bool,
+    pub(crate) split_tab_id: Option<u64>,
+    pub(crate) split_ratio: f32,
     pub(crate) closed_tabs: Vec<(String, String)>,
+    pub(crate) downloads: crate::downloads::DownloadManager,
+    pub(crate) pending_favicons: Vec<(String, u32, u32, Vec<u8>)>,
     pub(crate) toast: Option<Toast>,
     pub(crate) update_banner: Option<UpdateBanner>,
     pub(crate) cookie_count: Option<(String, u32)>,
@@ -56,13 +70,14 @@ impl BrowserApp {
         } else {
             BrowserStore::load_default()
         };
-        let browser_args = memory::browser_args();
+        let browser_args = memory::browser_args_for_network(&store.state.network);
         let privacy = Arc::new(PrivacyEngine::new(
             store.state.privacy.block_ads_trackers,
             store.state.privacy.https_only,
         ));
         privacy.start_background();
         crate::privacy::cookie_policy::set_blocking(store.state.privacy.block_third_party_cookies);
+        let permissions = Arc::new(RwLock::new(store.state.site_permissions.clone()));
         let is_light_theme = Arc::new(AtomicBool::new(store.is_light_theme()));
         let data_dir = if private {
             crate::private_profile::private_dir().join("webview")
@@ -74,6 +89,7 @@ impl BrowserApp {
         let mut app = Self {
             window,
             web_context,
+            container_contexts: HashMap::new(),
             private,
             browser_args,
             tabs: Vec::new(),
@@ -84,17 +100,29 @@ impl BrowserApp {
             ext_busy: false,
             store,
             privacy,
+            permissions,
             is_light_theme,
             proxy,
             blocked_deadline: None,
+            picker_active: false,
             snapshot: RefCell::new(UiSnapshot::default()),
             focus_req: Cell::new(FocusReq::None),
+            palette_req: Cell::new(false),
             menu_open: false,
             find_open: false,
+            find_match: (0, 0),
+            qr_open: false,
+            task_mgr_open: false,
+            task_rows: Vec::new(),
+            mem_tick_count: 0,
             close_confirm_open: false,
             allow_close: false,
             shutdown_done: false,
+            split_tab_id: None,
+            split_ratio: 0.5,
             closed_tabs: Vec::new(),
+            downloads: crate::downloads::DownloadManager::default(),
+            pending_favicons: Vec::new(),
             toast: None,
             update_banner: None,
             cookie_count: None,
@@ -105,8 +133,21 @@ impl BrowserApp {
         memory::spawn_ticker(app.proxy.clone());
         #[cfg(debug_assertions)]
         crate::testhook::start(app.proxy.clone());
-        if !app.restore_saved_session() {
+        let cli_urls = crate::instance::launch_args().urls.clone();
+        if !cli_urls.is_empty() {
+            for u in cli_urls {
+                let resolved = omnibox::resolve_input(
+                    &u,
+                    app.privacy.https_only(),
+                    app.privacy.block_ads_trackers(),
+                );
+                let _ = app.create_tab(resolved);
+            }
+        } else if !app.restore_saved_session() {
             app.create_tab(omnibox::newtab_internal_url().to_string())?;
+        }
+        if !app.private {
+            crate::instance::start_listener(app.proxy.clone());
         }
         crate::updater::spawn_startup_check(app.proxy.clone());
         if !app.private {
@@ -123,7 +164,13 @@ impl BrowserApp {
     }
 
     pub(crate) fn active_downloads(&self) -> u32 {
-        self.tabs.iter().map(|t| t.downloads).sum()
+        let dl = self.downloads.active_count();
+        let tab_dl: u32 = self.tabs.iter().map(|t| t.downloads).sum();
+        dl.max(tab_dl)
+    }
+
+    pub(crate) fn take_pending_favicons(&mut self) -> Vec<(String, u32, u32, Vec<u8>)> {
+        std::mem::take(&mut self.pending_favicons)
     }
 
     pub(crate) fn should_confirm_close(&self) -> bool {
@@ -151,6 +198,11 @@ impl BrowserApp {
             return;
         }
         self.shutdown_done = true;
+        if !self.private {
+            if let Some(b) = self.window.last_bounds() {
+                self.store.state.window_bounds = Some(b);
+            }
+        }
         self.save_session();
         self.shutdown();
         let _ = crate::updater::apply_staged_on_exit();

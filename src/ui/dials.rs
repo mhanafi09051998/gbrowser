@@ -1,10 +1,11 @@
 //! Speed Dial tiles with hover tilt and a cursor spotlight.
 use super::icons::{self, Icon};
 use super::theme::Palette;
-use super::widgets::radial_glow;
-use super::{UiCommand, UiState};
+use super::widgets::{paint_site_badge, pill_input, radial_glow};
+use super::{UiCommand, UiSnapshot, UiState};
 use eframe::egui::{
-    Align2, Color32, CornerRadius, FontId, Id, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, Vec2,
+    self, Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Pos2, Rect, Sense, Shape,
+    Stroke, StrokeKind, Ui, Vec2,
 };
 
 pub const DIALS: [(&str, &str, Icon); 7] = [
@@ -29,25 +30,81 @@ pub fn columns(width: f32) -> usize {
     }
 }
 
-pub fn show(ui: &mut Ui, st: &UiState, p: &Palette, width: f32, cmds: &mut Vec<UiCommand>) {
+pub fn show(ui: &mut Ui, snap: &UiSnapshot, st: &mut UiState, p: &Palette, width: f32, cmds: &mut Vec<UiCommand>) {
     let cols = columns(width);
     let tile_w = (width - GAP * (cols as f32 - 1.0)) / cols as f32;
-    for (row, chunk) in DIALS.chunks(cols).enumerate() {
-        let row_w = chunk.len() as f32 * tile_w + GAP * (chunk.len() as f32 - 1.0);
+    let custom = !snap.speed_dials.is_empty();
+    let total_tiles = if custom { snap.speed_dials.len() } else { DIALS.len() };
+    let rows_count = total_tiles.div_ceil(cols);
+    for row in 0..rows_count {
+        let start = row * cols;
+        let end = (start + cols).min(total_tiles);
+        let len = end - start;
+        let row_w = len as f32 * tile_w + GAP * (len as f32 - 1.0);
         let (rect, _) = ui.allocate_exact_size(Vec2::new(width, TILE_H), Sense::hover());
         let x0 = rect.min.x + (width - row_w) / 2.0;
-        for (i, (name, url, icon)) in chunk.iter().enumerate() {
+        for (i, idx) in (start..end).enumerate() {
             let r = Rect::from_min_size(
                 Pos2::new(x0 + i as f32 * (tile_w + GAP), rect.min.y),
                 Vec2::new(tile_w, TILE_H),
             );
-            if tile(ui, st, p, Id::unique(("dial", row, i)), r, name, *icon) {
-                cmds.push(UiCommand::Navigate { input: (*url).to_string() });
+            if custom {
+                let d = &snap.speed_dials[idx];
+                let (clicked, rm) = tile(ui, st, p, Id::unique(("dial", row, i)), r, &d.title, None, Some(&d.url), true);
+                if rm {
+                    cmds.push(UiCommand::RemoveSpeedDial { url: d.url.clone() });
+                } else if clicked {
+                    cmds.push(UiCommand::Navigate { input: d.url.clone() });
+                }
+            } else {
+                let (name, url, icon) = DIALS[idx];
+                let (clicked, _) = tile(ui, st, p, Id::unique(("dial", row, i)), r, name, Some(icon), Some(url), false);
+                if clicked {
+                    cmds.push(UiCommand::Navigate { input: url.to_string() });
+                }
             }
         }
-        if row + 1 < DIALS.chunks(cols).count() {
+        if row + 1 < rows_count {
             ui.add_space(GAP);
         }
+    }
+    ui.add_space(10.0);
+    ui.horizontal(|ui| {
+        if ui.add(egui::Button::new(if st.dial_editor_open { "Done editing shortcuts" } else { "+ Customize shortcuts" }))
+            .on_hover_cursor(CursorIcon::PointingHand)
+            .clicked()
+        {
+            st.dial_editor_open = !st.dial_editor_open;
+        }
+        if custom && ui.add(egui::Button::new("Reset defaults"))
+            .on_hover_cursor(CursorIcon::PointingHand)
+            .clicked()
+        {
+            cmds.push(UiCommand::ResetSpeedDials);
+        }
+    });
+    if st.dial_editor_open {
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.allocate_ui(Vec2::new(150.0, 32.0), |ui| {
+                pill_input(ui, p, &mut st.dial_title, "Title", Id::unique("dial-t"));
+            });
+            ui.allocate_ui(Vec2::new(260.0, 32.0), |ui| {
+                pill_input(ui, p, &mut st.dial_url, "https://example.com", Id::unique("dial-u"));
+            });
+            if ui.add(egui::Button::new("Add"))
+                .on_hover_cursor(CursorIcon::PointingHand)
+                .clicked()
+                && !st.dial_url.trim().is_empty()
+            {
+                cmds.push(UiCommand::AddSpeedDial {
+                    title: st.dial_title.trim().to_string(),
+                    url: st.dial_url.trim().to_string(),
+                });
+                st.dial_title.clear();
+                st.dial_url.clear();
+            }
+        });
     }
 }
 
@@ -79,9 +136,23 @@ pub fn tilted_outline(r: Rect, radius: f32, rx: f32, ry: f32) -> Vec<Pos2> {
     pts
 }
 
-fn tile(ui: &mut Ui, st: &UiState, p: &Palette, id: Id, r: Rect, name: &str, icon: Icon) -> bool {
+#[allow(clippy::too_many_arguments)]
+fn tile(
+    ui: &mut Ui,
+    st: &UiState,
+    p: &Palette,
+    id: Id,
+    r: Rect,
+    name: &str,
+    icon: Option<Icon>,
+    url: Option<&str>,
+    removable: bool,
+) -> (bool, bool) {
     let resp = ui.interact(r, id, Sense::click());
     let hovered = resp.hovered();
+    if hovered {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
     let ctx = ui.ctx();
     let rel = ctx
         .input(|i| i.pointer.hover_pos())
@@ -110,7 +181,11 @@ fn tile(ui: &mut Ui, st: &UiState, p: &Palette, id: Id, r: Rect, name: &str, ico
     let box_rect = Rect::from_center_size(Pos2::new(c.x, r.min.y + 14.0 + 22.0) + shift, Vec2::splat(44.0));
     ui.painter().rect_filled(box_rect.translate(Vec2::new(0.0, 1.0)), CornerRadius::same(12), Color32::from_black_alpha(40));
     ui.painter().rect_filled(box_rect, CornerRadius::same(12), Color32::WHITE);
-    icons::paint(ui, icon, Rect::from_center_size(box_rect.center(), Vec2::splat(26.0)), Color32::WHITE);
+    if let Some(ic) = icon {
+        icons::paint(ui, ic, Rect::from_center_size(box_rect.center(), Vec2::splat(26.0)), Color32::WHITE);
+    } else if let Some(u) = url {
+        paint_site_badge(ui.painter(), &st.favicons, u, name, box_rect.center(), 13.0, p);
+    }
     ui.painter().text(
         Pos2::new(c.x, r.max.y - 14.0 - 8.0) + shift * 0.5,
         Align2::CENTER_CENTER,
@@ -118,7 +193,17 @@ fn tile(ui: &mut Ui, st: &UiState, p: &Palette, id: Id, r: Rect, name: &str, ico
         FontId::proportional(12.5),
         p.text,
     );
-    resp.clicked()
+    let mut removed = false;
+    if removable && (hovered || st.dial_editor_open) {
+        let rm_r = Rect::from_center_size(Pos2::new(r.max.x - 12.0, r.min.y + 12.0), Vec2::splat(18.0));
+        let rm = ui.interact(rm_r, id.with("rm"), Sense::click()).on_hover_text("Remove");
+        if rm.hovered() {
+            ui.painter().circle_filled(rm_r.center(), 9.0, p.hover);
+        }
+        ui.painter().text(rm_r.center(), Align2::CENTER_CENTER, "\u{d7}", FontId::proportional(13.0), p.muted);
+        removed = rm.clicked();
+    }
+    (resp.clicked() && !removed, removed)
 }
 
 #[cfg(test)]

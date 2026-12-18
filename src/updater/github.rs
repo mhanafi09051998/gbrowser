@@ -9,6 +9,8 @@ pub struct Release {
     pub version: String,
     pub installer_url: String,
     pub sig_url: String,
+    pub portable_url: Option<String>,
+    pub portable_sig_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -84,10 +86,14 @@ pub fn parse_release(json: &str) -> Result<Option<Release>, String> {
     if !is_allowed_url(&installer_url) || !is_allowed_url(&sig_url) {
         return Err("release asset URL is not allowed".into());
     }
+    let portable_url = find("gbrowser-portable-x64.exe").filter(|u| is_allowed_url(u));
+    let portable_sig_url = find("gbrowser-portable-x64.exe.minisig").filter(|u| is_allowed_url(u));
     Ok(Some(Release {
         version,
         installer_url,
         sig_url,
+        portable_url,
+        portable_sig_url,
     }))
 }
 

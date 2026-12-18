@@ -6,7 +6,7 @@ Unicode True
 !insertmacro GetOptions
 
 !ifndef APP_VERSION
-  !define APP_VERSION "0.6.0"
+  !define APP_VERSION "1.0.0"
 !endif
 
 !define APP_NAME "GBrowser"
@@ -114,6 +114,31 @@ Section "GBrowser" SecMain
   WriteRegDWORD HKCU "${UNINSTALL_REG_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_REG_KEY}" "NoRepair" 1
 
+  ; Windows Default Browser & file-type registration (per-user HKCU)
+  WriteRegStr HKCU "Software\Classes\GBrowserURL" "" "GBrowser URL"
+  WriteRegStr HKCU "Software\Classes\GBrowserURL" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\GBrowserURL\DefaultIcon" "" "$INSTDIR\gbrowser.ico,0"
+  WriteRegStr HKCU "Software\Classes\GBrowserURL\shell\open\command" "" '"$INSTDIR\${APP_EXE}" "%1"'
+
+  WriteRegStr HKCU "Software\Classes\GBrowserHTML" "" "GBrowser Document"
+  WriteRegStr HKCU "Software\Classes\GBrowserHTML\DefaultIcon" "" "$INSTDIR\gbrowser.ico,0"
+  WriteRegStr HKCU "Software\Classes\GBrowserHTML\shell\open\command" "" '"$INSTDIR\${APP_EXE}" "%1"'
+
+  WriteRegStr HKCU "Software\Clients\StartMenuInternet\GBrowser" "" "${APP_NAME}"
+  WriteRegStr HKCU "Software\Clients\StartMenuInternet\GBrowser\DefaultIcon" "" "$INSTDIR\gbrowser.ico,0"
+  WriteRegStr HKCU "Software\Clients\StartMenuInternet\GBrowser\shell\open\command" "" '"$INSTDIR\${APP_EXE}"'
+  WriteRegStr HKCU "Software\Clients\StartMenuInternet\GBrowser\Capabilities" "ApplicationName" "${APP_NAME}"
+  WriteRegStr HKCU "Software\Clients\StartMenuInternet\GBrowser\Capabilities" "ApplicationDescription" "Lightweight privacy web browser"
+  WriteRegStr HKCU "Software\Clients\StartMenuInternet\GBrowser\Capabilities" "ApplicationIcon" "$INSTDIR\gbrowser.ico,0"
+  WriteRegStr HKCU "Software\Clients\StartMenuInternet\GBrowser\Capabilities\URLAssociations" "http" "GBrowserURL"
+  WriteRegStr HKCU "Software\Clients\StartMenuInternet\GBrowser\Capabilities\URLAssociations" "https" "GBrowserURL"
+  WriteRegStr HKCU "Software\Clients\StartMenuInternet\GBrowser\Capabilities\FileAssociations" ".html" "GBrowserHTML"
+  WriteRegStr HKCU "Software\Clients\StartMenuInternet\GBrowser\Capabilities\FileAssociations" ".htm" "GBrowserHTML"
+  WriteRegStr HKCU "Software\Clients\StartMenuInternet\GBrowser\Capabilities\FileAssociations" ".pdf" "GBrowserHTML"
+  WriteRegStr HKCU "Software\Clients\StartMenuInternet\GBrowser\Capabilities\FileAssociations" ".svg" "GBrowserHTML"
+  WriteRegStr HKCU "Software\Clients\StartMenuInternet\GBrowser\Capabilities\FileAssociations" ".webp" "GBrowserHTML"
+  WriteRegStr HKCU "Software\RegisteredApplications" "GBrowser" "Software\Clients\StartMenuInternet\GBrowser\Capabilities"
+
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   IntFmt $0 "0x%08X" $0
   WriteRegDWORD HKCU "${UNINSTALL_REG_KEY}" "EstimatedSize" "$0"
@@ -134,4 +159,8 @@ Section "Uninstall"
 
   DeleteRegKey HKCU "${UNINSTALL_REG_KEY}"
   DeleteRegKey HKCU "Software\GBrowser"
+  DeleteRegKey HKCU "Software\Clients\StartMenuInternet\GBrowser"
+  DeleteRegKey HKCU "Software\Classes\GBrowserURL"
+  DeleteRegKey HKCU "Software\Classes\GBrowserHTML"
+  DeleteRegValue HKCU "Software\RegisteredApplications" "GBrowser"
 SectionEnd

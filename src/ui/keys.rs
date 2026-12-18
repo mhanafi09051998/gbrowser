@@ -20,8 +20,23 @@ pub fn handle(ctx: &Context, snap: &UiSnapshot, st: &mut UiState, cmds: &mut Vec
         if i.consume_key(cs, Key::T) {
             cmds.push(UiCommand::ReopenClosedTab);
         }
+        if i.consume_key(cs, Key::B) {
+            cmds.push(UiCommand::ToggleBookmarksBar);
+        }
+        if i.consume_key(cs, Key::S) {
+            cmds.push(UiCommand::CaptureScreenshot);
+        }
         if i.consume_key(cs, Key::I) {
             cmds.push(UiCommand::OpenDevTools);
+        }
+        if i.consume_key(cs, Key::P) {
+            st.open_palette();
+        }
+        if i.consume_key(Modifiers::CTRL, Key::K) {
+            st.open_palette();
+        }
+        if i.consume_key(Modifiers::CTRL, Key::Backslash) {
+            cmds.push(UiCommand::ToggleSplitView { id: None });
         }
         if i.consume_key(cs, Key::R) {
             cmds.push(UiCommand::Reload);
@@ -70,6 +85,15 @@ pub fn handle(ctx: &Context, snap: &UiSnapshot, st: &mut UiState, cmds: &mut Vec
         if i.consume_key(Modifiers::CTRL, Key::H) {
             cmds.push(UiCommand::TogglePanel { panel: "history".into() });
         }
+        if i.consume_key(Modifiers::CTRL, Key::J) {
+            cmds.push(UiCommand::TogglePanel { panel: "downloads".into() });
+        }
+        if i.pointer.button_pressed(eframe::egui::PointerButton::Extra1) {
+            cmds.push(UiCommand::Back);
+        }
+        if i.pointer.button_pressed(eframe::egui::PointerButton::Extra2) {
+            cmds.push(UiCommand::Forward);
+        }
         if i.consume_key(Modifiers::CTRL, Key::L) {
             st.focus = FocusReq::Omnibox;
         }
@@ -93,6 +117,15 @@ pub fn handle(ctx: &Context, snap: &UiSnapshot, st: &mut UiState, cmds: &mut Vec
         }
         if i.consume_key(Modifiers::ALT, Key::ArrowRight) {
             cmds.push(UiCommand::Forward);
+        }
+        if i.consume_key(Modifiers::CTRL, Key::Comma) {
+            cmds.push(UiCommand::TogglePanel { panel: "settings".into() });
+        }
+        if i.consume_key(Modifiers::ALT, Key::R) {
+            cmds.push(UiCommand::ToggleReaderMode);
+        }
+        if i.consume_key(Modifiers::SHIFT, Key::Escape) {
+            cmds.push(UiCommand::ToggleTaskManager);
         }
         if !omni_focused && !snap.find_open && snap.open_panel.is_some()
             && i.consume_key(Modifiers::NONE, Key::Escape)

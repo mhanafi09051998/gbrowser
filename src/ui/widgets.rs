@@ -186,6 +186,37 @@ pub fn avatar(ui: &mut Ui, p: &Palette, letter: char) {
     );
 }
 
+pub fn paint_site_badge(
+    painter: &egui::Painter,
+    favicons: &std::collections::HashMap<String, egui::TextureHandle>,
+    url: &str,
+    title: &str,
+    center: Pos2,
+    radius: f32,
+    p: &Palette,
+) {
+    if let Some(host) = crate::privacy::host_of(url) {
+        if let Some(tex) = favicons.get(&host) {
+            let r = Rect::from_center_size(center, Vec2::splat(radius * 2.0));
+            painter.image(
+                tex.id(),
+                r,
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                Color32::WHITE,
+            );
+            return;
+        }
+    }
+    painter.circle_filled(center, radius, p.accent_soft);
+    painter.text(
+        center,
+        Align2::CENTER_CENTER,
+        site_initial(url, title),
+        FontId::proportional(radius * 1.18),
+        p.accent,
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

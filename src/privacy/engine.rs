@@ -66,7 +66,9 @@ impl Engines {
     }
 
     pub fn from_cache(dir: &Path) -> Option<Self> {
-        let any = LISTS.iter().any(|s: &ListSpec| dir.join(s.file).is_file());
+        let user_txt = super::user_rules::load_rules(dir);
+        let any = LISTS.iter().any(|s: &ListSpec| dir.join(s.file).is_file())
+            || !user_txt.trim().is_empty();
         if !any {
             return None;
         }
@@ -80,9 +82,18 @@ impl Engines {
                 .filter(move |s: &&ListSpec| s.category == cat)
                 .filter_map(|s| lists::read_cached(dir, s))
         };
+        let mut custom_texts = Vec::new();
+        for i in 1..=super::user_rules::load_custom_lists(dir).len() {
+            if let Ok(t) = fs::read_to_string(dir.join(format!("custom-{i}.txt"))) {
+                custom_texts.push(t);
+            }
+        }
         let fb = |cat: Category| std::iter::once(lists::fallback_rules(cat));
         let engines = Self::from_texts(
-            collect(Category::Ads).chain(fb(Category::Ads)),
+            collect(Category::Ads)
+                .chain(fb(Category::Ads))
+                .chain(custom_texts)
+                .chain(std::iter::once(user_txt)),
             collect(Category::Trackers).chain(fb(Category::Trackers)),
             collect(Category::Malware),
         );
@@ -194,6 +205,13 @@ pub fn cache_fingerprint(dir: &Path) -> [u8; 32] {
     h.update(b"gbrowser-adblock-cache-v1-0.13.6");
     h.update(lists::fallback_rules(Category::Ads).as_bytes());
     h.update(lists::fallback_rules(Category::Trackers).as_bytes());
+    h.update(super::user_rules::load_rules(dir).as_bytes());
+    for i in 1..=super::user_rules::load_custom_lists(dir).len() {
+        let p = dir.join(format!("custom-{i}.txt"));
+        if let Ok(meta) = fs::metadata(p) {
+            h.update(meta.len().to_le_bytes());
+        }
+    }
     for spec in LISTS {
         h.update(spec.file.as_bytes());
         match fs::metadata(dir.join(spec.file)) {

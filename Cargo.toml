@@ -1,6 +1,6 @@
 [package]
 name = "gbrowser"
-version = "0.6.0"
+version = "1.0.0"
 edition = "2021"
 authors = ["Muhammad Hanafi"]
 description = "Lightweight, privacy-focused desktop web browser written in Rust"
@@ -23,7 +23,9 @@ eframe = { version = "0.38", default-features = false, features = ["glow", "defa
 egui_extras = { version = "0.38", default-features = false, features = ["svg"] }
 getrandom = "0.3"
 hmac = "0.12"
+image = { version = "0.25", default-features = false, features = ["png", "ico", "jpeg", "webp"] }
 minisign-verify = "0.3"
+qrcode = { version = "0.14", default-features = false }
 raw-window-handle = "0.6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -45,8 +47,10 @@ windows = { version = "0.62", features = [
     "Win32_System_DataExchange",
     "Win32_System_Memory",
     "Win32_System_Ole",
+    "Win32_System_ProcessStatus",
     "Win32_System_WinRT",
     "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_Input_KeyboardAndMouse",

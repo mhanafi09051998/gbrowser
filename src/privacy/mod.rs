@@ -4,6 +4,8 @@ mod engine;
 mod fingerprint;
 mod hostset;
 mod lists;
+mod refresh;
+pub mod user_rules;
 pub use lists::list_status;
 
 use engine::Engines;
@@ -33,8 +35,6 @@ pub struct ShieldCounts {
     pub malware: u64,
     pub cookies: u64,
 }
-
-const UPDATE_DELAY: std::time::Duration = std::time::Duration::from_secs(45);
 
 pub struct PrivacyEngine {
     block_ads_trackers: AtomicBool,
@@ -79,34 +79,6 @@ impl PrivacyEngine {
         }
     }
 
-    /// Loads saved site exceptions and starts the filter list updater thread.
-    pub fn start_background(self: &Arc<Self>) {
-        let dir = lists::filters_dir();
-        if let Ok(mut sites) = self.allowed_sites.write() {
-            sites.extend(lists::load_site_exceptions(&dir));
-        }
-        let this = Arc::clone(self);
-        std::thread::spawn(move || this.update_loop(dir));
-    }
-
-    fn update_loop(&self, dir: std::path::PathBuf) {
-        // Nothing here is needed to render the home page: wait before touching the network.
-        std::thread::sleep(UPDATE_DELAY);
-        loop {
-            let mut changed = false;
-            for spec in lists::LISTS {
-                if lists::is_stale(&dir, spec) && lists::download(&dir, spec).is_ok() {
-                    changed = true;
-                }
-            }
-            // Fresh lists only need parsing if something already uses the engines.
-            if changed && self.loaded.load(Ordering::Acquire) {
-                self.reload();
-            }
-            std::thread::sleep(std::time::Duration::from_secs(60 * 60));
-        }
-    }
-
     /// Parses the cached lists once; later calls return immediately. A request that arrives
     /// while another thread is parsing waits for it, so no page is ever checked against the
     /// small fallback set by mistake.
@@ -121,7 +93,7 @@ impl PrivacyEngine {
         }
     }
 
-    fn reload(&self) {
+    pub(super) fn reload(&self) {
         let _guard = self.load_lock.lock().unwrap_or_else(|p| p.into_inner());
         self.reload_locked();
     }

@@ -3,7 +3,7 @@ use super::icons::{self, Icon};
 use super::theme::Palette;
 use super::{UiCommand, UiSnapshot, UiState, FocusReq};
 use eframe::egui::{
-    self, text::{CCursor, CCursorRange}, Align, CornerRadius, FontId, Id, Key, Layout, Modifiers,
+    self, text::{CCursor, CCursorRange}, Align, CornerRadius, CursorIcon, FontId, Id, Key, Layout, Modifiers,
     Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
 };
 use std::time::Instant;
@@ -58,7 +58,14 @@ pub fn show(
     } else {
         (Icon::Warn, p.warn, "Unencrypted HTTP connection")
     };
-    ui.interact(chip, Id::unique("sec-chip"), Sense::hover()).on_hover_text(tip);
+    let sec_r = ui.interact(chip, Id::unique("sec-chip"), Sense::click()).on_hover_text(tip);
+    if sec_r.hovered() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    if sec_r.clicked() {
+        st.site_info_open = !st.site_info_open;
+        st.site_info_focus_seen = false;
+    }
     icons::paint(ui, icon, Rect::from_center_size(chip.center(), Vec2::splat(14.0)), tint);
 
     let recently = st.omni_focus_at.is_some_and(|t| t.elapsed().as_millis() < 150);

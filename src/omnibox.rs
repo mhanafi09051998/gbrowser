@@ -74,14 +74,37 @@ pub fn is_local_or_private_host(host: &str) -> bool {
 }
 
 pub fn resolve_input(raw: &str, https_only: bool, strip_trackers: bool) -> String {
+    resolve_input_with_engine(
+        raw,
+        https_only,
+        strip_trackers,
+        &crate::storage::SearchEngine::Google,
+    )
+}
+
+pub fn resolve_input_with_engine(
+    raw: &str,
+    https_only: bool,
+    strip_trackers: bool,
+    engine: &crate::storage::SearchEngine,
+) -> String {
     let trimmed = raw.trim();
     if trimmed.is_empty() || is_internal_newtab(trimmed) {
         return newtab_internal_url().to_string();
+    }
+    if trimmed.eq_ignore_ascii_case("about:blank") {
+        return "about:blank".to_string();
+    }
+    if let Some(bang_url) = resolve_bang(trimmed) {
+        return bang_url;
     }
 
     if let Ok(parsed) = Url::parse(trimmed) {
         if matches!(parsed.scheme(), "http" | "https") && parsed.host_str().is_some() {
             return apply_url_privacy(parsed, https_only, strip_trackers);
+        }
+        if matches!(parsed.scheme(), "file" | "data" | "blob") {
+            return trimmed.to_string();
         }
     }
 
@@ -110,9 +133,29 @@ pub fn resolve_input(raw: &str, https_only: bool, strip_trackers: bool) -> Strin
         }
     }
 
-    let mut search = Url::parse("https://www.google.com/search").expect("valid static search URL");
-    search.query_pairs_mut().append_pair("q", trimmed);
-    search.to_string()
+    let encoded: String = url::form_urlencoded::byte_serialize(trimmed.as_bytes()).collect();
+    engine.search_url(&encoded)
+}
+
+fn resolve_bang(trimmed: &str) -> Option<String> {
+    let (bang, rest) = trimmed.split_once(char::is_whitespace)?;
+    let q = rest.trim();
+    if q.is_empty() {
+        return None;
+    }
+    let enc: String = url::form_urlencoded::byte_serialize(q.as_bytes()).collect();
+    let url = match bang.to_ascii_lowercase().as_str() {
+        "!g" => format!("https://www.google.com/search?q={enc}"),
+        "!ddg" => format!("https://duckduckgo.com/?q={enc}"),
+        "!yt" => format!("https://www.youtube.com/results?search_query={enc}"),
+        "!gh" => format!("https://github.com/search?q={enc}"),
+        "!w" => format!("https://en.wikipedia.org/w/index.php?search={enc}"),
+        "!so" => format!("https://stackoverflow.com/search?q={enc}"),
+        "!maps" => format!("https://www.google.com/maps/search/{enc}"),
+        "!r" => format!("https://www.reddit.com/search/?q={enc}"),
+        _ => return None,
+    };
+    Some(url)
 }
 
 pub fn sanitize_navigation_url(
@@ -202,6 +245,23 @@ mod tests {
         assert_eq!(
             out,
             "https://www.google.com/search?q=rust+webview2+tutorial"
+        );
+    }
+
+    #[test]
+    fn resolves_bangs_and_custom_engine() {
+        assert_eq!(
+            resolve_input("!gh webview2", true, true),
+            "https://github.com/search?q=webview2"
+        );
+        assert_eq!(
+            resolve_input_with_engine(
+                "rust lang",
+                true,
+                true,
+                &crate::storage::SearchEngine::DuckDuckGo
+            ),
+            "https://duckduckgo.com/?q=rust+lang"
         );
     }
 

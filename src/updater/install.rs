@@ -9,6 +9,14 @@ pub struct Staged {
     pub path: PathBuf,
     sig: String,
     name: String,
+    portable: bool,
+}
+
+fn is_portable_mode() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| !d.join("Uninstall.exe").exists()))
+        .unwrap_or(false)
 }
 
 fn installer_name(version: &str) -> String {
@@ -47,13 +55,25 @@ fn path_is_safe(path: &Path, name: &str) -> bool {
 }
 
 pub fn download_and_verify(r: &super::github::Release) -> Result<Staged, String> {
-    if !super::github::is_allowed_url(&r.installer_url) || !super::github::is_allowed_url(&r.sig_url)
-    {
+    let portable = is_portable_mode() && r.portable_url.is_some() && r.portable_sig_url.is_some();
+    let (dl_url, dl_sig, name) = if portable {
+        (
+            r.portable_url.as_deref().unwrap_or(&r.installer_url),
+            r.portable_sig_url.as_deref().unwrap_or(&r.sig_url),
+            "gbrowser-portable-x64.exe".to_string(),
+        )
+    } else {
+        (
+            r.installer_url.as_str(),
+            r.sig_url.as_str(),
+            installer_name(&r.version),
+        )
+    };
+    if !super::github::is_allowed_url(dl_url) || !super::github::is_allowed_url(dl_sig) {
         return Err("download URL is not allowed".into());
     }
-    let name = installer_name(&r.version);
-    let sig = super::http::get_text(&r.sig_url, 16 * 1024)?;
-    let data = super::http::get_bytes(&r.installer_url, MAX_INSTALLER)?;
+    let sig = super::http::get_text(dl_sig, 16 * 1024)?;
+    let data = super::http::get_bytes(dl_url, MAX_INSTALLER)?;
     super::verify::verify(&data, &sig, &name)?;
     let dir = fresh_dir()?;
     let path = dir.join(&name);
@@ -70,7 +90,12 @@ pub fn download_and_verify(r: &super::github::Release) -> Result<Staged, String>
         let _ = fs::remove_dir_all(&dir);
         return Err(e.to_string());
     }
-    Ok(Staged { path, sig, name })
+    Ok(Staged {
+        path,
+        sig,
+        name,
+        portable,
+    })
 }
 
 /// Re-reads the file from disk and verifies it again right before it is executed.
@@ -82,6 +107,23 @@ pub fn run_installer(staged: &Staged, relaunch: bool) -> Result<(), String> {
     }
     let data = fs::read(&staged.path).map_err(|e| e.to_string())?;
     super::verify::verify(&data, &staged.sig, &staged.name)?;
+    if staged.portable {
+        let current = std::env::current_exe().map_err(|e| e.to_string())?;
+        let old = current.with_extension("exe.old");
+        let _ = fs::remove_file(&old);
+        fs::rename(&current, &old).map_err(|e| e.to_string())?;
+        if let Err(e) = fs::copy(&staged.path, &current) {
+            let _ = fs::rename(&old, &current);
+            return Err(e.to_string());
+        }
+        if relaunch {
+            std::process::Command::new(&current)
+                .creation_flags(0x0800_0000 | 0x0000_0008)
+                .spawn()
+                .map_err(|e| e.to_string())?;
+        }
+        return Ok(());
+    }
     // The installer relaunches the app itself in silent mode unless /NORELAUNCH is passed
     // (see installer/gbrowser.nsi), so no shell is needed to chain commands.
     let mut cmd = std::process::Command::new(&staged.path);

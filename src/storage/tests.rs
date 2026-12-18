@@ -64,6 +64,7 @@ fn bm(url: &str, at: u64) -> Bookmark {
         title: url.into(),
         url: url.into(),
         created_at: at,
+        folder: String::new(),
     }
 }
 
@@ -131,8 +132,20 @@ fn defaults_session_and_debounced_flush() {
 
     store.state.confirm_on_close = false;
     store.state.session_tabs = vec![
-        SessionTab { title: "Docs".into(), url: "https://docs.rs/".into(), pinned: true },
-        SessionTab { title: "Rust".into(), url: "https://www.rust-lang.org/".into(), pinned: false },
+        SessionTab {
+            title: "Docs".into(),
+            url: "https://docs.rs/".into(),
+            pinned: true,
+            workspace_id: "default".into(),
+            group_id: None,
+        },
+        SessionTab {
+            title: "Rust".into(),
+            url: "https://www.rust-lang.org/".into(),
+            pinned: false,
+            workspace_id: "default".into(),
+            group_id: None,
+        },
     ];
     store.state.session_active = 1;
     store.save();

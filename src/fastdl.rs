@@ -6,7 +6,7 @@ use std::fs::OpenOptions;
 use std::io::Read;
 use std::os::windows::fs::FileExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -74,7 +74,17 @@ pub fn plan(total: u64, cap: usize) -> (u64, usize) {
     (chunk, conns)
 }
 
-fn fetch_chunk(url: &str, file: &std::fs::File, start: u64, end: u64) -> Result<(), String> {
+fn fetch_chunk(
+    url: &str,
+    file: &std::fs::File,
+    start: u64,
+    end: u64,
+    cancel: &AtomicBool,
+    downloaded: &AtomicU64,
+) -> Result<(), String> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err("cancelled".into());
+    }
     let resp = agent(120)
         .get(url)
         .header("Range", format!("bytes={start}-{end}"))
@@ -86,6 +96,9 @@ fn fetch_chunk(url: &str, file: &std::fs::File, start: u64, end: u64) -> Result<
     let mut body = resp.into_body().into_reader();
     let (mut pos, mut buf) = (start, vec![0u8; 64 * 1024]);
     while pos <= end {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("cancelled".into());
+        }
         let want = ((end - pos + 1) as usize).min(buf.len());
         let n = body.read(&mut buf[..want]).map_err(|e| e.to_string())?;
         if n == 0 {
@@ -93,23 +106,52 @@ fn fetch_chunk(url: &str, file: &std::fs::File, start: u64, end: u64) -> Result<
         }
         file.seek_write(&buf[..n], pos).map_err(|e| e.to_string())?;
         pos += n as u64;
+        downloaded.fetch_add(n as u64, Ordering::Relaxed);
     }
     Ok(())
 }
 
 /// Tries 16 connections, then 4, then 1: some servers reset clients that open many sockets.
+#[allow(dead_code)]
 pub fn download(url: &str, total: u64, dest: &Path) -> Result<(), String> {
+    let cancel = AtomicBool::new(false);
+    download_with_progress(url, total, dest, &cancel, |_| {})
+}
+
+pub fn download_with_progress(
+    url: &str,
+    total: u64,
+    dest: &Path,
+    cancel: &AtomicBool,
+    on_progress: impl Fn(u64) + Send + Sync + 'static,
+) -> Result<(), String> {
+    let on_progress = Arc::new(on_progress);
     let mut last = String::new();
     for cap in [MAX_CONNECTIONS, 4, 1] {
-        match download_n(url, total, dest, cap) {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("cancelled".into());
+        }
+        match download_n(url, total, dest, cap, cancel, &on_progress) {
             Ok(()) => return Ok(()),
-            Err(e) => last = e,
+            Err(e) => {
+                if cancel.load(Ordering::Relaxed) {
+                    return Err("cancelled".into());
+                }
+                last = e;
+            }
         }
     }
     Err(last)
 }
 
-fn download_n(url: &str, total: u64, dest: &Path, cap: usize) -> Result<(), String> {
+fn download_n(
+    url: &str,
+    total: u64,
+    dest: &Path,
+    cap: usize,
+    cancel: &AtomicBool,
+    on_progress: &Arc<impl Fn(u64) + Send + Sync + 'static>,
+) -> Result<(), String> {
     let part: PathBuf = dest.with_extension(format!(
         "{}.gbpart",
         dest.extension().and_then(|e| e.to_str()).unwrap_or("")
@@ -119,24 +161,45 @@ fn download_n(url: &str, total: u64, dest: &Path, cap: usize) -> Result<(), Stri
     let file = Arc::new(file);
     let (chunk, conns) = plan(total, cap);
     let next = Arc::new(AtomicU64::new(0));
+    let downloaded = Arc::new(AtomicU64::new(0));
     let failed = Arc::new(Mutex::new(None::<String>));
     let live = Arc::new(AtomicUsize::new(conns));
+    let stop_reporter = Arc::new(AtomicBool::new(false));
+    let rep_dl = Arc::clone(&downloaded);
+    let rep_stop = Arc::clone(&stop_reporter);
+    let rep_cb = Arc::clone(on_progress);
+    let reporter = std::thread::spawn(move || {
+        while !rep_stop.load(Ordering::Relaxed) {
+            rep_cb(rep_dl.load(Ordering::Relaxed));
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    });
     let mut handles = Vec::new();
     for _ in 0..conns {
-        let (url, file, next, failed, live) = (url.to_string(), file.clone(), next.clone(), failed.clone(), live.clone());
+        let (url, file, next, failed, live, dl) = (
+            url.to_string(),
+            file.clone(),
+            next.clone(),
+            failed.clone(),
+            live.clone(),
+            downloaded.clone(),
+        );
+        // SAFETY: `cancel` lives until all worker handles are joined below.
+        let cancel_ptr = cancel as *const AtomicBool as usize;
         handles.push(std::thread::spawn(move || {
+            let cancel = unsafe { &*(cancel_ptr as *const AtomicBool) };
             loop {
                 let start = next.fetch_add(chunk, Ordering::SeqCst);
-                if start >= total || failed.lock().unwrap().is_some() {
+                if start >= total || cancel.load(Ordering::Relaxed) || failed.lock().unwrap().is_some() {
                     break;
                 }
                 let end = (start + chunk - 1).min(total - 1);
                 let mut last = String::new();
-                let ok = (0..RETRIES).any(|_| match fetch_chunk(&url, &file, start, end) {
+                let ok = (0..RETRIES).any(|_| match fetch_chunk(&url, &file, start, end, cancel, &dl) {
                     Ok(()) => true,
                     Err(e) => {
                         last = e;
-                        false
+                        !cancel.load(Ordering::Relaxed) && false
                     }
                 });
                 if !ok {
@@ -150,6 +213,8 @@ fn download_n(url: &str, total: u64, dest: &Path, cap: usize) -> Result<(), Stri
     for h in handles {
         let _ = h.join();
     }
+    stop_reporter.store(true, Ordering::Relaxed);
+    let _ = reporter.join();
     if let Some(e) = failed.lock().unwrap().take() {
         let _ = std::fs::remove_file(&part);
         return Err(e);

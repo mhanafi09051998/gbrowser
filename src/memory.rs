@@ -2,9 +2,39 @@ use crate::app::BrowserApp;
 use crate::events::AppEvent;
 use std::time::Duration;
 use crate::shell::Proxy;
-use wry::WebViewBuilder;
+
+pub use crate::memory_args::{browser_args_for_network, configure};
 
 pub const TICK: Duration = Duration::from_secs(15);
+
+#[cfg(windows)]
+pub fn set_eco_qos(enabled: bool) {
+    use windows::Win32::System::Threading::{
+        GetCurrentProcess, ProcessPowerThrottling, SetProcessInformation,
+        PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+        PROCESS_POWER_THROTTLING_STATE,
+    };
+    let state = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+        StateMask: if enabled {
+            PROCESS_POWER_THROTTLING_EXECUTION_SPEED
+        } else {
+            0
+        },
+    };
+    unsafe {
+        let _ = SetProcessInformation(
+            GetCurrentProcess(),
+            ProcessPowerThrottling,
+            &state as *const _ as *const _,
+            std::mem::size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+pub fn set_eco_qos(_enabled: bool) {}
 pub const DISCARD_AFTER: Duration = Duration::from_secs(30 * 60);
 pub const LOW_RAM_DISCARD_AFTER: Duration = Duration::from_secs(2 * 60);
 
@@ -21,30 +51,7 @@ pub fn is_media_host(url: &str) -> bool {
 }
 
 pub fn is_private_launch() -> bool {
-    std::env::args().any(|a| a == "--private")
-}
-
-/// Shared WebView2 browser arguments. All webviews of one profile must use the same string,
-/// and it must never depend on a persisted setting (WebView2 refuses mismatched environments).
-/// The memory saver is applied at runtime only (see `sleep_view` and `memory_tick`).
-pub fn browser_args() -> String {
-    "--disable-features=msWebOOUI,msPdfOOUI,Prerender2,NoStatePrefetch --disable-background-networking --disable-component-update --disable-domain-reliability --disable-breakpad --enable-gpu-rasterization --enable-zero-copy".to_string()
-}
-
-#[cfg(windows)]
-pub fn configure<'a>(builder: WebViewBuilder<'a>, args: &str, private: bool) -> WebViewBuilder<'a> {
-    use wry::WebViewBuilderExtWindows;
-    let b = builder.with_additional_browser_args(args).with_incognito(private);
-    // Extensions are off in private windows (like Chrome's default) and on otherwise.
-    match crate::extensions::enabled_dir().filter(|_| !private) {
-        Some(dir) => b.with_browser_extensions_enabled(true).with_extensions_path(dir),
-        None => b,
-    }
-}
-
-#[cfg(not(windows))]
-pub fn configure<'a>(builder: WebViewBuilder<'a>, _args: &str, private: bool) -> WebViewBuilder<'a> {
-    builder.with_incognito(private)
+    crate::instance::launch_args().private
 }
 
 pub fn spawn_ticker(proxy: Proxy) {
@@ -189,6 +196,11 @@ impl BrowserApp {
                 tab.playing_audio = now_audio;
                 audio_changed = true;
             }
+        }
+        self.mem_tick_count = self.mem_tick_count.wrapping_add(1);
+        if self.mem_tick_count.is_multiple_of(2) && !self.private {
+            self.save_session();
+            self.store.flush();
         }
         if self.menu_open {
             self.sample_tab_memory();
