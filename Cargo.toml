@@ -61,7 +61,7 @@ windows-future = "0.3"
 
 [profile.release]
 codegen-units = 1
-lto = true
-opt-level = "s"
+lto = "fat"
+opt-level = "z"
 panic = "abort"
-strip = true
+strip = "symbols"
